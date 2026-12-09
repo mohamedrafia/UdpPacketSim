@@ -1,0 +1,99 @@
+// Microsoft Visual C++ generated resource script.
+#include "resource.h"
+#include "afxres.h"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Icon
+//
+
+IDR_MAINFRAME           ICON                    "res/UdpPacketSim.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog
+//
+
+IDD_UDPPACKETSIM_DIALOG DIALOGEX 0, 0, 520, 360
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "UdpPacketSim"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "Config:",IDC_STATIC,7,9,28,8
+    EDITTEXT        IDC_EDIT_CONFIG_PATH,36,7,300,14,ES_AUTOHSCROLL
+    PUSHBUTTON      "Browse...",IDC_BTN_BROWSE,342,6,50,14
+    DEFPUSHBUTTON   "Load",IDC_BTN_LOAD,396,6,50,14
+    PUSHBUTTON      "Reload",IDC_BTN_RELOAD,450,6,50,14
+
+    GROUPBOX        "Network (editable overrides)",IDC_STATIC,7,26,506,52
+    LTEXT           "Dest IP:",IDC_STATIC,14,40,28,8
+    CONTROL         "",IDC_IPADDRESS_DEST,"SysIPAddress32",WS_TABSTOP,48,38,80,14
+    LTEXT           "Port:",IDC_STATIC,136,40,18,8
+    EDITTEXT        IDC_EDIT_PORT,156,38,40,14,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Local:",IDC_STATIC,204,40,22,8
+    EDITTEXT        IDC_EDIT_LOCALPORT,228,38,36,14,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Interval ms:",IDC_STATIC,274,40,42,8
+    EDITTEXT        IDC_EDIT_INTERVAL,318,38,40,14,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Count:",IDC_STATIC,366,40,24,8
+    EDITTEXT        IDC_EDIT_COUNT,392,38,40,14,ES_AUTOHSCROLL | ES_NUMBER
+
+    LTEXT           "Type:",IDC_STATIC,14,58,20,8
+    COMBOBOX        IDC_COMBO_PACKETTYPE,36,56,70,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Byte order:",IDC_STATIC,116,58,40,8
+    COMBOBOX        IDC_COMBO_BYTEORDER,158,56,60,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "CRC:",IDC_STATIC,228,58,18,8
+    COMBOBOX        IDC_COMBO_CRCMODE,250,56,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+
+    PUSHBUTTON      "Start",IDC_BTN_START,7,84,50,16
+    PUSHBUTTON      "Stop",IDC_BTN_STOP,62,84,50,16
+    PUSHBUTTON      "Send One",IDC_BTN_SENDONE,117,84,50,16
+    LTEXT           "",IDC_STATIC_STATUS,176,87,330,12
+
+    LTEXT           "Fields:",IDC_STATIC,7,106,30,8
+    CONTROL         "",IDC_LIST_FIELDS,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,7,116,250,120
+
+    LTEXT           "Last packet (hex):",IDC_STATIC,266,106,80,8
+    EDITTEXT        IDC_EDIT_HEXDUMP,266,116,247,120,ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | ES_WANTRETURN | WS_VSCROLL | WS_HSCROLL
+
+    LTEXT           "Log:",IDC_STATIC,7,242,20,8
+    LISTBOX         IDC_LIST_LOG,7,252,506,100,LBS_NOINTEGRALHEIGHT | LBS_DISABLENOSCROLL | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+END
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "UdpPacketSim"
+            VALUE "FileDescription", "UDP packet simulator from Excel config"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "UdpPacketSim"
+            VALUE "LegalCopyright", "Copyright (C)"
+            VALUE "OriginalFilename", "UdpPacketSim.exe"
+            VALUE "ProductName", "UdpPacketSim"
+            VALUE "ProductVersion", "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

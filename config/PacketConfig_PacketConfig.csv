@@ -1,0 +1,8 @@
+Seq,Field,Section,Size(Bytes),Mode,Value,Min,Max,Note
+1,DataLength,Header,2,Auto,,,,Computed per DataLengthMeaning
+2,DestinationID,Header,1,Fixed,0x01,,,
+3,SerialNumber,Header,4,Counter,0,,,Increments each packet
+4,SourceID,Header,1,Fixed,0x02,,,
+5,Reserve,Header,4,Fixed,0,,,
+6,AppData,Data,256,DataMap,,,,Filled from DataMap sheet
+7,CRC,Trailer,2,Auto,,,,Computed last

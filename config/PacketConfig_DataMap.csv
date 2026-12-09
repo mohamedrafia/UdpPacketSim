@@ -1,0 +1,7 @@
+Name,Offset,Length,Mode,Min,Max,FixedValue,Note
+MsgType,0,1,Fixed,,,0x10,Message type
+Flags,1,1,Random,0,255,,
+SeqWord,2,2,Counter,0,65535,,16-bit counter in app data
+PayloadTag,16,4,Fixed,,,0xDEADBEEF,Marker
+RandomBlock,32,8,Random,0,255,,8 random bytes
+ZeroPadDemo,64,4,Zero,,,,Explicit zeros

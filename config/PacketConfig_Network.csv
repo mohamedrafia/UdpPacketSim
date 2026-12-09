@@ -1,0 +1,12 @@
+Parameter,Value
+DestIP,127.0.0.1
+DestPort,9000
+LocalPort,0
+IntervalMs,100
+PacketCount,10
+PacketType,Control
+ByteOrder,Big
+CrcMode,CRC16_CCITT
+CrcCoverage,Header+Data
+DataLengthMeaning,DataOnly
+RandomSeed,0
