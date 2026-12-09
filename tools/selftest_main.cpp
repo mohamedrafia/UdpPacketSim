@@ -1,6 +1,6 @@
 /**
  * @file selftest_main.cpp
- * @brief Host-side checks for CRC, CSV load, layout, and packet build (no MFC).
+ * @brief Host-side checks for UDP GetCRC, CSV load, layout, and packet build.
  */
 #include "Crc16.h"
 #include "CsvReader.h"
@@ -32,7 +32,7 @@ int main(int argc, char** argv)
     if (argc > 1)
         configBase = argv[1];
 
-    Expect(CCrc16::SelfTest(), "CRC vectors CCITT=0x29B1 MODBUS=0x4B37 IBM=0xBB3D");
+    Expect(CCrc16::SelfTest(), "UDP GetCRC self-test (tables + ValidatePacket)");
 
     CCsvSheetReader csv;
     std::string err;
@@ -52,7 +52,6 @@ int main(int argc, char** argv)
     Expect(cfg.appDataSize == 256, "AppData size 256");
     Expect(cfg.crcOffset == 268, "CRC at offset 268");
 
-    /* Header offsets: DataLength=0, DestID=2, Serial=3, Source=7, Reserve=8 */
     unsigned int offDataLen = 999, offDest = 999, offSerial = 999, offSrc = 999, offRes = 999;
     for (std::size_t i = 0; i < cfg.fields.size(); ++i)
     {
@@ -71,26 +70,24 @@ int main(int argc, char** argv)
 
     CPacketBuilder builder(cfg);
     std::vector<BYTE> pkt1;
-    Expect(builder.Build(cfg, 0, pkt1) == 0, "Build serial 0");
+    Expect(builder.Build(cfg, 0, pkt1) == 0, "Build serial 0 (includes CRC validate)");
     Expect(pkt1.size() == 270, "Built packet length 270");
     Expect(pkt1[2] == 0x01, "DestinationID fixed 0x01");
     Expect(pkt1[7] == 0x02, "SourceID fixed 0x02");
-    /* Big-endian serial 0 */
     Expect(pkt1[3] == 0 && pkt1[4] == 0 && pkt1[5] == 0 && pkt1[6] == 0, "Serial 0 BE");
-    /* DataLength = AppData size 256 = 0x0100 BE */
     Expect(pkt1[0] == 0x01 && pkt1[1] == 0x00, "DataLength 256 BE");
-    /* DataMap MsgType at app offset 0 */
     Expect(pkt1[12] == 0x10, "DataMap MsgType 0x10 at app+0");
-    /* PayloadTag 0xDEADBEEF at app+16 */
     Expect(pkt1[12 + 16] == 0xDE && pkt1[12 + 17] == 0xAD
            && pkt1[12 + 18] == 0xBE && pkt1[12 + 19] == 0xEF,
            "DataMap PayloadTag DEADBEEF");
+
+    Expect(CCrc16::ValidatePacket(&pkt1[0], pkt1.size(), 0, cfg.crcOffset, cfg.crcOffset, true),
+           "Outgoing CRC validates with UDP GetCRC");
 
     std::vector<BYTE> pkt2;
     Expect(builder.Build(cfg, 1, pkt2) == 0, "Build serial 1");
     Expect(pkt2[3] == 0 && pkt2[4] == 0 && pkt2[5] == 0 && pkt2[6] == 1, "Serial 1 BE");
 
-    /* Reject Control AppData 1281 */
     SPacketConfig bad = cfg;
     for (std::size_t i = 0; i < bad.fields.size(); ++i)
     {
@@ -103,7 +100,6 @@ int main(int argc, char** argv)
     Expect(err2.find("1281") != std::string::npos || err2.find("1280") != std::string::npos,
            "Clear message mentions size limit");
 
-    /* Accept Control 1280 */
     SPacketConfig okCtrl = cfg;
     for (std::size_t i = 0; i < okCtrl.fields.size(); ++i)
     {
@@ -111,11 +107,10 @@ int main(int argc, char** argv)
             okCtrl.fields[i].sizeBytes = 1280;
     }
     okCtrl.network.packetType = PacketType_Control;
-    okCtrl.dataMap.clear(); /* avoid Offset+Length exceeding after shrink/grow — clear maps */
+    okCtrl.dataMap.clear();
     Expect(CPacketConfigLoader::ValidateAndLayout(okCtrl, err2) == 0, "Accept Control AppData 1280");
     Expect(okCtrl.totalPacketSize == 12 + 1280 + 2, "Control total 1294");
 
-    /* Reject Display 1025 */
     SPacketConfig badDisp = cfg;
     for (std::size_t i = 0; i < badDisp.fields.size(); ++i)
     {

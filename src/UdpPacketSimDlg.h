@@ -53,7 +53,6 @@ private:
     CEdit m_editCount;
     CComboBox m_comboPacketType;
     CComboBox m_comboByteOrder;
-    CComboBox m_comboCrcMode;
     CButton m_btnStart;
     CButton m_btnStop;
     CButton m_btnSendOne;

@@ -100,7 +100,7 @@ struct SNetworkConfig
         , packetCount(0)
         , packetType(PacketType_Control)
         , byteOrder(ByteOrder_Big)
-        , crcMode(CrcMode_CCITT)
+        , crcMode(CrcMode_UDP)
         , crcCoverage(CrcCoverage_HeaderAndData)
         , dataLengthMeaning(DataLengthMeaning_DataOnly)
         , randomSeed(0)

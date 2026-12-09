@@ -25,7 +25,6 @@
 #define IDC_LIST_LOG                    1016
 #define IDC_STATIC_STATUS               1017
 #define IDC_EDIT_LOCALPORT              1018
-#define IDC_COMBO_CRCMODE               1019
 
 #define ID_INDICATOR_SENT               2001
 #define ID_INDICATOR_SERIAL             2002

@@ -39,7 +39,7 @@ BOOL CUdpPacketSimApp::InitInstance()
     /* CRC self-test early so misbuilds are obvious in the log / assert */
     if (!CCrc16::SelfTest())
     {
-        AfxMessageBox(_T("CRC16 self-test failed (CCITT/MODBUS/IBM vectors)."), MB_ICONERROR);
+        AfxMessageBox(_T("CRC self-test failed (UDP GetCRC tables)."), MB_ICONERROR);
     }
 
     CUdpPacketSimDlg dlg;

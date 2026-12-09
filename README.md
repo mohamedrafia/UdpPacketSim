@@ -32,7 +32,7 @@ cmake --build build
 1. Start `UdpPacketSim.exe`
 2. **Browse…** to `config/PacketConfig.xlsx` (or any of the `PacketConfig_*.csv` files)
 3. **Load** / **Reload**
-4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order / CRC if needed (UI overrides the sheet for the run)
+4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
 5. **Send One** or **Start** / **Stop**
 
 Receive with Wireshark or:
@@ -47,13 +47,13 @@ python3 tools/udp_listener.py --port 9000
 |--------|------|--------|
 | APL Header | 12 B | DataLength(2), DestID(1), Serial(4), SourceID(1), Reserve(4) |
 | AppData | ≤1280 Control / ≤1024 Display | Filled from DataMap (uncovered bytes `0x00`) |
-| CRC | 2 B | CCITT / IBM / Modbus; coverage Header+Data or DataOnly |
+| CRC | 2 B | Fixed UDP `GetCRC` (`CRCTblUDP1`/`CRCTblUDP2`); coverage Header+Data or DataOnly |
 
 Default sample config builds **270** bytes (`12 + 256 + 2`). Header field offsets: `0, 2, 3, 7, 8`; AppData at `12`; CRC last 2 bytes.
 
 ## Excel sheets
 
-- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode, CrcCoverage, DataLengthMeaning, RandomSeed
+- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode (ignored; fixed UDP GetCRC), CrcCoverage, DataLengthMeaning, RandomSeed
 - **PacketConfig** — Seq, Field, Section, Size(Bytes), Mode, Value, Min, Max, Note
 - **DataMap** — Name, Offset, Length, Mode, Min, Max, FixedValue, Note (offset relative to AppData)
 
@@ -74,7 +74,7 @@ CSV fallback (same folder as the chosen path):
 | `ExcelReader.*` | COM late-binding `ISheetReader` |
 | `CsvReader.*` | CSV `ISheetReader` |
 | `PacketBuilder.*` | Payload assembly + PRNG/counters |
-| `Crc16.*` | Table-driven CRC-16 + self-test |
+| `Crc16.*` | Fixed UDP `GetCRC` (CRCTblUDP1/2) + per-packet validation |
 | `UdpSender.*` | Winsock2 + worker thread (`_beginthreadex`, stop event) |
 
 ## Assumptions

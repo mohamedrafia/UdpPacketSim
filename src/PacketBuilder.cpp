@@ -334,11 +334,12 @@ int CPacketBuilder::Build(const SPacketConfig& cfg, unsigned long serial, std::v
         crcLen = cfg.crcOffset; /* header + data, excluding CRC field itself */
     }
 
+    /* Always use attached UDPCommThread::GetCRC tables (CRCTblUDP1/2). */
     unsigned short crc = 0;
     if (crcLen > 0 && crcStart + crcLen <= out.size())
-        crc = CCrc16::Compute(cfg.network.crcMode, &out[crcStart], crcLen);
-    else if (crcLen == 0)
-        crc = CCrc16::Compute(cfg.network.crcMode, 0, 0);
+        crc = CCrc16::Compute(&out[crcStart], crcLen);
+    else
+        crc = CCrc16::Compute(0, 0);
 
     /* find CRC field size */
     unsigned int crcSize = 2;
@@ -351,5 +352,13 @@ int CPacketBuilder::Build(const SPacketConfig& cfg, unsigned long serial, std::v
         }
     }
     WriteUInt(out, cfg.crcOffset, crcSize, crc, order);
+
+    /* Validate every built packet before returning (same range as Compute). */
+    if (!CCrc16::ValidatePacket(&out[0], out.size(), crcStart, crcLen, cfg.crcOffset,
+                                cfg.network.byteOrder == ByteOrder_Big))
+    {
+        m_lastError = "CRC validation failed after packet build (UDP GetCRC mismatch).";
+        return 20;
+    }
     return 0;
 }

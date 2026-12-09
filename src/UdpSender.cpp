@@ -3,6 +3,7 @@
  * @brief UDP send + worker thread.
  */
 #include "UdpSender.h"
+#include "Crc16.h"
 
 #ifdef _WIN32
 
@@ -11,6 +12,34 @@
 #include <cstdio>
 
 #pragma comment(lib, "ws2_32.lib")
+
+namespace
+{
+bool ValidateOutgoingCrc(const SPacketConfig& cfg, const std::vector<BYTE>& packet, std::string& errMsg)
+{
+    unsigned int crcStart = 0;
+    unsigned int crcLen = 0;
+    if (cfg.network.crcCoverage == CrcCoverage_DataOnly)
+    {
+        crcStart = cfg.appDataOffset;
+        crcLen = cfg.appDataSize;
+    }
+    else
+    {
+        crcStart = 0;
+        crcLen = cfg.crcOffset;
+    }
+
+    if (packet.empty()
+        || !CCrc16::ValidatePacket(&packet[0], packet.size(), crcStart, crcLen, cfg.crcOffset,
+                                   cfg.network.byteOrder == ByteOrder_Big))
+    {
+        errMsg = "CRC check failed before send (UDP GetCRC).";
+        return false;
+    }
+    return true;
+}
+} /* anonymous */
 
 long CUdpSender::s_wsaUsers = 0;
 
@@ -219,6 +248,9 @@ int CUdpSender::SendOne(const SPacketConfig& cfg, CPacketBuilder& builder,
         return 2;
     }
 
+    if (!ValidateOutgoingCrc(cfg, packet, errMsg))
+        return 4;
+
     if (SendBuffer(packet, errMsg) != 0)
         return 3;
 
@@ -306,7 +338,11 @@ void CUdpSender::ThreadMain()
         else
         {
             std::string err;
-            if (SendBuffer(packet, err) != 0)
+            if (!ValidateOutgoingCrc(m_cfg, packet, err))
+            {
+                PostError(err);
+            }
+            else if (SendBuffer(packet, err) != 0)
             {
                 PostError(err);
             }

@@ -111,12 +111,10 @@ EByteOrder CPacketConfigLoader::ParseByteOrder(const std::string& name)
     return ByteOrder_Big;
 }
 
-ECrcMode CPacketConfigLoader::ParseCrcMode(const std::string& name)
+ECrcMode CPacketConfigLoader::ParseCrcMode(const std::string& /*name*/)
 {
-    std::string n = ToLower(Trim(name));
-    if (n.find("modbus") != std::string::npos) return CrcMode_MODBUS;
-    if (n.find("ibm") != std::string::npos || n.find("arc") != std::string::npos) return CrcMode_IBM;
-    return CrcMode_CCITT;
+    /* UI dropdown removed; always use attached UDP GetCRC tables. */
+    return CrcMode_UDP;
 }
 
 ECrcCoverage CPacketConfigLoader::ParseCrcCoverage(const std::string& name)

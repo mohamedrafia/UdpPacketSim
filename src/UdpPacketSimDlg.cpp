@@ -83,7 +83,6 @@ void CUdpPacketSimDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_EDIT_COUNT, m_editCount);
     DDX_Control(pDX, IDC_COMBO_PACKETTYPE, m_comboPacketType);
     DDX_Control(pDX, IDC_COMBO_BYTEORDER, m_comboByteOrder);
-    DDX_Control(pDX, IDC_COMBO_CRCMODE, m_comboCrcMode);
     DDX_Control(pDX, IDC_BTN_START, m_btnStart);
     DDX_Control(pDX, IDC_BTN_STOP, m_btnStop);
     DDX_Control(pDX, IDC_BTN_SENDONE, m_btnSendOne);
@@ -127,11 +126,6 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_comboByteOrder.AddString(_T("Little"));
     m_comboByteOrder.SetCurSel(0);
 
-    m_comboCrcMode.AddString(_T("CRC16_CCITT"));
-    m_comboCrcMode.AddString(_T("CRC16_IBM"));
-    m_comboCrcMode.AddString(_T("CRC16_MODBUS"));
-    m_comboCrcMode.SetCurSel(0);
-
     m_editPort.SetWindowText(_T("9000"));
     m_editLocalPort.SetWindowText(_T("0"));
     m_editInterval.SetWindowText(_T("100"));
@@ -161,9 +155,9 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_btnStop.EnableWindow(FALSE);
 
     if (CCrc16::SelfTest())
-        AppendLog(_T("CRC16 self-test OK (CCITT=0x29B1, MODBUS=0x4B37, IBM=0xBB3D)."));
+        AppendLog(_T("CRC self-test OK (UDP GetCRC tables CRCTblUDP1/CRCTblUDP2)."));
     else
-        AppendLog(_T("CRC16 self-test FAILED."));
+        AppendLog(_T("CRC self-test FAILED."));
 
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
@@ -227,7 +221,6 @@ void CUdpPacketSimDlg::SetRunningUi(bool running)
     m_editCount.EnableWindow(en);
     m_comboPacketType.EnableWindow(en);
     m_comboByteOrder.EnableWindow(en);
-    m_comboCrcMode.EnableWindow(en);
 
     m_btnStart.EnableWindow((!running && m_configValid) ? TRUE : FALSE);
     m_btnSendOne.EnableWindow((!running && m_configValid) ? TRUE : FALSE);
@@ -290,7 +283,7 @@ void CUdpPacketSimDlg::PopulateFieldsFromConfig()
 
     m_comboPacketType.SetCurSel(m_config.network.packetType == PacketType_Display ? 1 : 0);
     m_comboByteOrder.SetCurSel(m_config.network.byteOrder == ByteOrder_Little ? 1 : 0);
-    m_comboCrcMode.SetCurSel(static_cast<int>(m_config.network.crcMode));
+    m_config.network.crcMode = CrcMode_UDP;
 }
 
 void CUdpPacketSimDlg::ApplyUiOverridesToConfig()
@@ -319,9 +312,7 @@ void CUdpPacketSimDlg::ApplyUiOverridesToConfig()
     m_config.network.packetType = (sel == 1) ? PacketType_Display : PacketType_Control;
     sel = m_comboByteOrder.GetCurSel();
     m_config.network.byteOrder = (sel == 1) ? ByteOrder_Little : ByteOrder_Big;
-    sel = m_comboCrcMode.GetCurSel();
-    if (sel < 0) sel = 0;
-    m_config.network.crcMode = static_cast<ECrcMode>(sel);
+    m_config.network.crcMode = CrcMode_UDP;
 }
 
 void CUdpPacketSimDlg::ShowHexDump(const std::vector<BYTE>& bytes)
