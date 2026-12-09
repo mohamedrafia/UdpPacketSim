@@ -1,10 +1,14 @@
 /**
  * @file stdafx.h
- * @brief Precompiled header for the MFC dialog application.
+ * @brief Precompiled header for the MFC dialog application (VS2010+ / VS2017).
  *
- * MFC requires that <Windows.h> is NOT included before <afxwin.h>.
- * Winsock2 is pulled in AFTER MFC, with _WINSOCKAPI_ blocking the old
- * winsock.h that windows.h would otherwise include.
+ * Include order matters for MFC + Winsock2:
+ *  - Do NOT #include <Windows.h> (or winsock2.h) before <afxwin.h>
+ *    → "WINDOWS.H already included"
+ *  - Do NOT #define _WINSOCKAPI_ without including winsock2.h
+ *    → "MFC requires use of Winsock2.h"
+ *  - Use WIN32_LEAN_AND_MEAN / VC_EXTRALEAN so MFC's windows.h does not
+ *    pull in the old winsock.h, then include winsock2.h AFTER MFC.
  */
 #pragma once
 
@@ -12,15 +16,15 @@
 #define VC_EXTRALEAN
 #endif
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
 #include "targetver.h"
 
 #define _ATL_CSTRING_EXPLICIT_CONSTRUCTORS
 
-/* Block winsock.h so afxwin -> windows.h does not pull the old stack. */
-#ifndef _WINSOCKAPI_
-#define _WINSOCKAPI_
-#endif
-
+/* MFC first — never pull Windows.h / Winsock in before this. */
 #include <afxwin.h>
 #include <afxext.h>
 #include <afxdisp.h>
@@ -29,7 +33,7 @@
 #include <afxcmn.h>
 #endif
 
-/* Winsock2 must come after MFC headers. */
+/* Winsock2 after MFC (LEAN_AND_MEAN kept old winsock.h out of windows.h). */
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
