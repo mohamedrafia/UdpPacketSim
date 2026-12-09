@@ -9,7 +9,10 @@
 
 #ifdef _WIN32
 
+/* Do not include <windows.h> before MFC in MFC TUs — use PCH / afx headers. */
+#ifndef __AFX_H__
 #include <windows.h>
+#endif
 #include <oleauto.h>
 
 /**

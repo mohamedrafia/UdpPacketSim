@@ -11,8 +11,13 @@
 #include <string>
 
 #ifdef _WIN32
+/* When built with MFC PCH, winsock2 is already included after afxwin. */
+#ifndef _WINSOCK2API_
 #include <winsock2.h>
+#endif
+#ifndef _WINDOWS_
 #include <windows.h>
+#endif
 #else
 #ifndef HWND
 typedef void* HWND;
