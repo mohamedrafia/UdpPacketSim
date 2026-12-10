@@ -39,6 +39,7 @@ protected:
     afx_msg LRESULT OnPacketSent(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnSendError(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnThreadDone(WPARAM wParam, LPARAM lParam);
+    afx_msg LRESULT OnClientLearned(WPARAM wParam, LPARAM lParam);
     DECLARE_MESSAGE_MAP()
 
 private:
@@ -53,6 +54,8 @@ private:
     CEdit m_editCount;
     CComboBox m_comboPacketType;
     CComboBox m_comboByteOrder;
+    CComboBox m_comboPayloadFault;
+    CComboBox m_comboClientMode;
     CButton m_btnStart;
     CButton m_btnStop;
     CButton m_btnSendOne;

@@ -83,6 +83,8 @@ void CUdpPacketSimDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_EDIT_COUNT, m_editCount);
     DDX_Control(pDX, IDC_COMBO_PACKETTYPE, m_comboPacketType);
     DDX_Control(pDX, IDC_COMBO_BYTEORDER, m_comboByteOrder);
+    DDX_Control(pDX, IDC_COMBO_PAYLOADFAULT, m_comboPayloadFault);
+    DDX_Control(pDX, IDC_COMBO_CLIENTMODE, m_comboClientMode);
     DDX_Control(pDX, IDC_BTN_START, m_btnStart);
     DDX_Control(pDX, IDC_BTN_STOP, m_btnStop);
     DDX_Control(pDX, IDC_BTN_SENDONE, m_btnSendOne);
@@ -103,6 +105,7 @@ BEGIN_MESSAGE_MAP(CUdpPacketSimDlg, CDialog)
     ON_MESSAGE(WM_APP_PACKET_SENT, &CUdpPacketSimDlg::OnPacketSent)
     ON_MESSAGE(WM_APP_SEND_ERROR, &CUdpPacketSimDlg::OnSendError)
     ON_MESSAGE(WM_APP_THREAD_DONE, &CUdpPacketSimDlg::OnThreadDone)
+    ON_MESSAGE(WM_APP_CLIENT_LEARNED, &CUdpPacketSimDlg::OnClientLearned)
 END_MESSAGE_MAP()
 
 BOOL CUdpPacketSimDlg::OnInitDialog()
@@ -126,12 +129,27 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_comboByteOrder.AddString(_T("Little"));
     m_comboByteOrder.SetCurSel(0);
 
+    m_comboPayloadFault.AddString(_T("Valid"));
+    m_comboPayloadFault.AddString(_T("BadCRC"));
+    m_comboPayloadFault.AddString(_T("Truncated"));
+    m_comboPayloadFault.AddString(_T("WrongDataLength"));
+    m_comboPayloadFault.AddString(_T("Garbage"));
+    m_comboPayloadFault.SetCurSel(0);
+
+    m_comboClientMode.AddString(_T("Configured"));
+    m_comboClientMode.AddString(_T("LearnFromRx"));
+    m_comboClientMode.SetCurSel(0);
+
     {
-        CString portDef;
-        portDef.Format(_T("%u"), static_cast<unsigned>(SNetworkConfig::kDefaultDestPort));
-        m_editPort.SetWindowText(portDef);
+        CString clientPort;
+        clientPort.Format(_T("%u"), static_cast<unsigned>(SNetworkConfig::kDefaultClientPort));
+        m_editPort.SetWindowText(clientPort);
     }
-    m_editLocalPort.SetWindowText(_T("0"));
+    {
+        CString bindPort;
+        bindPort.Format(_T("%u"), static_cast<unsigned>(SNetworkConfig::kDefaultBindPort));
+        m_editLocalPort.SetWindowText(bindPort);
+    }
     m_editInterval.SetWindowText(_T("100"));
     {
         CString countDef;
@@ -167,19 +185,21 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     else
         AppendLog(_T("CRC self-test FAILED."));
 
-    AppendLog(_T("Mode: UDP sender (client). Peer app should listen/bind as UDP server."));
+    AppendLog(_T("Role: UDP SERVER (SOCK_DGRAM + BIND). Existing app = UDP client."));
     {
         CString tip;
-        tip.Format(_T("Dest Port default %u (peer range %u..%u). Count default %u."),
-                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPort),
-                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMin),
-                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMax),
+        tip.Format(_T("Server Bind Port default %u (required range %u..%u). Count default %u."),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultBindPort),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMin),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMax),
                    static_cast<unsigned>(SNetworkConfig::kDefaultPacketCount));
         AppendLog(tip);
     }
-    AppendLog(_T("Local Port: our bind port (0 = OS picks any). Use 0 unless the peer requires a fixed source port."));
+    AppendLog(_T("Bind Port: this simulator listens/binds here (like the real UDP server)."));
+    AppendLog(_T("Client IP/Port: where sendto() delivers test packets (Configured), or LearnFromRx waits for the client first."));
     AppendLog(_T("Type: Control (AppData max 1280 B) or Display (AppData max 1024 B)."));
-    AppendLog(_T("Byte order: Big = network/MSB-first; Little = LSB-first for multi-byte fields + CRC."));
+    AppendLog(_T("Byte order: Big = MSB-first; Little = LSB-first for multi-byte fields + CRC."));
+    AppendLog(_T("Payload: Valid, or BadCRC/Truncated/WrongDataLength/Garbage to stress the client."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
@@ -242,6 +262,8 @@ void CUdpPacketSimDlg::SetRunningUi(bool running)
     m_editCount.EnableWindow(en);
     m_comboPacketType.EnableWindow(en);
     m_comboByteOrder.EnableWindow(en);
+    m_comboPayloadFault.EnableWindow(en);
+    m_comboClientMode.EnableWindow(en);
 
     m_btnStart.EnableWindow((!running && m_configValid) ? TRUE : FALSE);
     m_btnSendOne.EnableWindow((!running && m_configValid) ? TRUE : FALSE);
@@ -304,6 +326,8 @@ void CUdpPacketSimDlg::PopulateFieldsFromConfig()
 
     m_comboPacketType.SetCurSel(m_config.network.packetType == PacketType_Display ? 1 : 0);
     m_comboByteOrder.SetCurSel(m_config.network.byteOrder == ByteOrder_Little ? 1 : 0);
+    m_comboPayloadFault.SetCurSel(static_cast<int>(m_config.network.payloadFault));
+    m_comboClientMode.SetCurSel(m_config.network.clientAddrMode == ClientAddr_LearnFromRx ? 1 : 0);
     m_config.network.crcMode = CrcMode_UDP;
 }
 
@@ -333,6 +357,11 @@ void CUdpPacketSimDlg::ApplyUiOverridesToConfig()
     m_config.network.packetType = (sel == 1) ? PacketType_Display : PacketType_Control;
     sel = m_comboByteOrder.GetCurSel();
     m_config.network.byteOrder = (sel == 1) ? ByteOrder_Little : ByteOrder_Big;
+    sel = m_comboPayloadFault.GetCurSel();
+    if (sel < 0) sel = 0;
+    m_config.network.payloadFault = static_cast<EPayloadFault>(sel);
+    sel = m_comboClientMode.GetCurSel();
+    m_config.network.clientAddrMode = (sel == 1) ? ClientAddr_LearnFromRx : ClientAddr_Configured;
     m_config.network.crcMode = CrcMode_UDP;
 }
 
@@ -537,12 +566,13 @@ void CUdpPacketSimDlg::OnBnClickedStart()
     SetRunningUi(true);
     {
         CString line;
-        line.Format(_T("Sending started -> %s:%u  interval=%ums  count=%u (0=infinite)  localPort=%u"),
+        line.Format(_T("UDP SERVER bound :%u -> client %s:%u  payload=%s  clientAddr=%s  count=%u"),
+                    static_cast<unsigned>(m_config.network.localPort),
                     Utf8ToCString(m_config.network.destIp).GetString(),
                     static_cast<unsigned>(m_config.network.destPort),
-                    m_config.network.intervalMs,
-                    m_config.network.packetCount,
-                    static_cast<unsigned>(m_config.network.localPort));
+                    Utf8ToCString(CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)).GetString(),
+                    Utf8ToCString(CPacketConfigLoader::ClientAddrModeToString(m_config.network.clientAddrMode)).GetString(),
+                    m_config.network.packetCount);
         AppendLog(line);
     }
 }
@@ -571,10 +601,12 @@ void CUdpPacketSimDlg::OnBnClickedSendOne()
 
     {
         CString line;
-        line.Format(_T("Send One queued -> %s:%u  serial=%lu"),
+        line.Format(_T("Send One from bound :%u -> client %s:%u  serial=%lu  payload=%s"),
+                    static_cast<unsigned>(m_config.network.localPort),
                     Utf8ToCString(m_config.network.destIp).GetString(),
                     static_cast<unsigned>(m_config.network.destPort),
-                    m_nextSerial);
+                    m_nextSerial,
+                    Utf8ToCString(CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)).GetString());
         AppendLog(line);
     }
 
@@ -597,15 +629,25 @@ LRESULT CUdpPacketSimDlg::OnPacketSent(WPARAM, LPARAM lParam)
     m_nextSerial = static_cast<unsigned long>(static_cast<unsigned int>(info->serial + 1u));
     UpdateStatusBar(info->sentCount, info->serial, _T(""));
 
+    CString peer = Utf8ToCString(info->peerEndpoint);
+    if (peer.IsEmpty())
+    {
+        peer.Format(_T("%s:%u"),
+                    Utf8ToCString(m_config.network.destIp).GetString(),
+                    static_cast<unsigned>(m_config.network.destPort));
+    }
+    const char* fault = info->faultLabel.empty()
+                            ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
+                            : info->faultLabel.c_str();
     CString line;
-    line.Format(_T("TX #%lu -> %s:%u  serial=%lu  len=%u  type=%s  order=%s"),
+    line.Format(_T("TX #%lu  serverBind=:%u  client=%s  serial=%lu  len=%u  payload=%s  type=%s"),
                 info->sentCount,
-                Utf8ToCString(m_config.network.destIp).GetString(),
-                static_cast<unsigned>(m_config.network.destPort),
+                static_cast<unsigned>(info->bindPort ? info->bindPort : m_config.network.localPort),
+                peer.GetString(),
                 info->serial,
                 static_cast<unsigned>(info->bytes.size()),
-                Utf8ToCString(CPacketConfigLoader::PacketTypeToString(m_config.network.packetType)).GetString(),
-                Utf8ToCString(CPacketConfigLoader::ByteOrderToString(m_config.network.byteOrder)).GetString());
+                Utf8ToCString(fault).GetString(),
+                Utf8ToCString(CPacketConfigLoader::PacketTypeToString(m_config.network.packetType)).GetString());
     AppendLog(line);
 
     delete info;
@@ -619,9 +661,11 @@ LRESULT CUdpPacketSimDlg::OnSendError(WPARAM, LPARAM lParam)
         return 0;
     CString err = Utf8ToCString(info->error);
     CString line;
-    line.Format(_T("ERROR TX -> %s:%u  serial=%lu  %s"),
-                Utf8ToCString(m_config.network.destIp).GetString(),
-                static_cast<unsigned>(m_config.network.destPort),
+    line.Format(_T("ERROR  serverBind=:%u  client=%s  serial=%lu  %s"),
+                static_cast<unsigned>(info->bindPort ? info->bindPort : m_config.network.localPort),
+                info->peerEndpoint.empty()
+                    ? Utf8ToCString(m_config.network.destIp).GetString()
+                    : Utf8ToCString(info->peerEndpoint).GetString(),
                 info->serial,
                 err.GetString());
     AppendLog(line);
@@ -634,5 +678,19 @@ LRESULT CUdpPacketSimDlg::OnThreadDone(WPARAM, LPARAM)
 {
     SetRunningUi(false);
     AppendLog(_T("Worker thread finished."));
+    return 0;
+}
+
+LRESULT CUdpPacketSimDlg::OnClientLearned(WPARAM, LPARAM lParam)
+{
+    SPacketSentInfo* info = reinterpret_cast<SPacketSentInfo*>(lParam);
+    if (!info)
+        return 0;
+    CString line;
+    line.Format(_T("Client learned via RX on bind :%u -> %s  (will sendto this peer)"),
+                static_cast<unsigned>(info->bindPort),
+                Utf8ToCString(info->peerEndpoint).GetString());
+    AppendLog(line);
+    delete info;
     return 0;
 }

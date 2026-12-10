@@ -29,28 +29,26 @@ cmake --build build
 
 ## Run
 
-This app is a **UDP sender (client)**. Point **Dest IP** / **Dest Port** at the peer application that is already listening in UDP server/client-listen mode (default peer ports **61440..61447**).
+This simulator is the **UDP server** (`SOCK_DGRAM` + **`BIND`** on **61440..61447**). Your existing application is the **UDP client** that connects/talks to that server. The simulator then `sendto()`s valid or intentionally **invalid** payloads so you can check whether the client fails on bad data.
 
 1. Start `UdpPacketSim.exe`
-2. **Browse…** to `config/PacketConfig.xlsx` (or any of the `PacketConfig_*.csv` files)
-3. **Load** / **Reload**
-4. Adjust Dest IP / Dest Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
-5. **Send One** or **Start** / **Stop** — the log lists each TX with destination IP:port.
-
-Field meanings:
+2. **Browse…** → **Load** `config/PacketConfig.xlsx`
+3. Set **Bind Port** (server) to e.g. `61440`, and **Client IP/Port** to where the client receives (or use **LearnFromRx**)
+4. Choose **Payload**: `Valid` or `BadCRC` / `Truncated` / `WrongDataLength` / `Garbage`
+5. **Send One** or **Start** / **Stop** — the log shows server bind port, client endpoint, and payload mode
 
 | UI field | Meaning |
 |----------|---------|
-| **Dest IP / Dest Port** | Peer address that receives datagrams (default port `61440`, usual range `61440`–`61447`) |
-| **Local Port** | Port this simulator binds on before `sendto`. `0` = let the OS pick an ephemeral source port (typical when talking to a listening peer) |
-| **Type** | Packet profile: **Control** (AppData ≤ 1280 B) or **Display** (AppData ≤ 1024 B) |
-| **Byte order** | Endianness of multi-byte fields (DataLength, Serial, DataMap integers, CRC): **Big** = MSB first, **Little** = LSB first |
-| **Count** | Packets to send then stop (`100` default; `0` = run until Stop) |
-
-Receive / verify with Wireshark or:
+| **Bind Port** | Server listen/bind port for this simulator (**required** `61440`–`61447`) |
+| **Client IP / Client Port** | Existing UDP client address used by `sendto` when Client addr = **Configured** |
+| **Client addr** | **Configured** = use Client IP/Port; **LearnFromRx** = wait for the client’s first datagram, then reply to that peer |
+| **Type** | **Control** (AppData ≤ 1280 B) or **Display** (AppData ≤ 1024 B) |
+| **Byte order** | Multi-byte field endianness: **Big** / **Little** |
+| **Payload** | **Valid** or deliberate corruption for negative testing |
+| **Count** | Packets to send then stop (`100` default; `0` = until Stop) |
 
 ```bash
-python3 tools/udp_listener.py --port 61440
+python3 tools/udp_listener.py --port 50000   # optional: watch what the server sendto()s to a client port
 ```
 
 ## Packet layout

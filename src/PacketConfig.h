@@ -41,6 +41,26 @@ enum EDataLengthMeaning
     DataLengthMeaning_HeaderDataAndCrc = 1  /**< = total payload size */
 };
 
+/**
+ * Payload integrity for negative testing against a UDP client.
+ * Valid = normal packet; other modes deliberately corrupt the datagram.
+ */
+enum EPayloadFault
+{
+    PayloadFault_Valid           = 0, /**< Correct layout + CRC */
+    PayloadFault_BadCrc          = 1, /**< Flip CRC bytes after build */
+    PayloadFault_Truncated       = 2, /**< Send only part of the packet */
+    PayloadFault_WrongDataLength = 3, /**< Corrupt DataLength field */
+    PayloadFault_Garbage         = 4  /**< Replace body with random bytes */
+};
+
+/** How the server learns the client address to sendto(). */
+enum EClientAddressMode
+{
+    ClientAddr_Configured = 0, /**< Use DestIP:DestPort from UI/config */
+    ClientAddr_LearnFromRx = 1 /**< BIND, wait for first client datagram, then reply */
+};
+
 /** Field fill mode from PacketConfig / DataMap sheets. */
 enum EFieldMode
 {
@@ -80,31 +100,42 @@ enum
  */
 struct SNetworkConfig
 {
-    std::string destIp;
-    unsigned short destPort;
-    unsigned short localPort;   /**< 0 = any */
+    std::string destIp;             /**< Client IP (sendto target when Configured) */
+    unsigned short destPort;        /**< Client UDP port */
+    unsigned short localPort;       /**< Server BIND port (required; 61440..61447) */
     unsigned int intervalMs;
-    unsigned int packetCount;   /**< 0 = infinite */
+    unsigned int packetCount;       /**< 0 = infinite */
     EPacketType packetType;
     EByteOrder byteOrder;
     ECrcMode crcMode;
     ECrcCoverage crcCoverage;
     EDataLengthMeaning dataLengthMeaning;
-    unsigned int randomSeed;    /**< 0 = use GetTickCount / time */
+    unsigned int randomSeed;        /**< 0 = use GetTickCount / time */
+    EPayloadFault payloadFault;     /**< Valid or intentional corruption */
+    EClientAddressMode clientAddrMode;
 
-    /** Peer UDP listen port range used by the target client application. */
+    /** This simulator BINDs as UDP server on these ports. */
     enum
     {
-        kDefaultDestPortMin = 61440,
-        kDefaultDestPortMax = 61447,
-        kDefaultDestPort    = 61440,
+        kDefaultBindPortMin = 61440,
+        kDefaultBindPortMax = 61447,
+        kDefaultBindPort    = 61440,
+        kDefaultClientPort  = 50000,
         kDefaultPacketCount = 100
+    };
+
+    /** Kept as aliases for older call sites / warnings. */
+    enum
+    {
+        kDefaultDestPortMin = kDefaultBindPortMin,
+        kDefaultDestPortMax = kDefaultBindPortMax,
+        kDefaultDestPort    = kDefaultBindPort
     };
 
     SNetworkConfig()
         : destIp("127.0.0.1")
-        , destPort(static_cast<unsigned short>(kDefaultDestPort))
-        , localPort(0)
+        , destPort(static_cast<unsigned short>(kDefaultClientPort))
+        , localPort(static_cast<unsigned short>(kDefaultBindPort))
         , intervalMs(100)
         , packetCount(kDefaultPacketCount)
         , packetType(PacketType_Control)
@@ -113,6 +144,8 @@ struct SNetworkConfig
         , crcCoverage(CrcCoverage_HeaderAndData)
         , dataLengthMeaning(DataLengthMeaning_DataOnly)
         , randomSeed(0)
+        , payloadFault(PayloadFault_Valid)
+        , clientAddrMode(ClientAddr_Configured)
     {
     }
 };
@@ -249,6 +282,18 @@ public:
     static const char* ByteOrderToString(EByteOrder o);
     static const char* FieldModeToString(EFieldMode m);
     static const char* FieldIdToString(EFieldId id);
+    static const char* PayloadFaultToString(EPayloadFault f);
+    static const char* ClientAddrModeToString(EClientAddressMode m);
+    static EPayloadFault ParsePayloadFault(const std::string& name);
+    static EClientAddressMode ParseClientAddrMode(const std::string& name);
+
+    /**
+     * Apply intentional corruption for negative testing.
+     * @return short label of the fault applied (for logs).
+     */
+    static void ApplyPayloadFault(std::vector<unsigned char>& packet,
+                                  const SPacketConfig& cfg,
+                                  EPayloadFault fault);
 };
 
 #endif /* UDPPACKETSIM_PACKETCONFIG_H */
