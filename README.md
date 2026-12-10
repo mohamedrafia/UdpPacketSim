@@ -29,16 +29,28 @@ cmake --build build
 
 ## Run
 
+This app is a **UDP sender (client)**. Point **Dest IP** / **Dest Port** at the peer application that is already listening in UDP server/client-listen mode (default peer ports **61440..61447**).
+
 1. Start `UdpPacketSim.exe`
 2. **Browse…** to `config/PacketConfig.xlsx` (or any of the `PacketConfig_*.csv` files)
 3. **Load** / **Reload**
-4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
-5. **Send One** or **Start** / **Stop**
+4. Adjust Dest IP / Dest Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
+5. **Send One** or **Start** / **Stop** — the log lists each TX with destination IP:port.
 
-Receive with Wireshark or:
+Field meanings:
+
+| UI field | Meaning |
+|----------|---------|
+| **Dest IP / Dest Port** | Peer address that receives datagrams (default port `61440`, usual range `61440`–`61447`) |
+| **Local Port** | Port this simulator binds on before `sendto`. `0` = let the OS pick an ephemeral source port (typical when talking to a listening peer) |
+| **Type** | Packet profile: **Control** (AppData ≤ 1280 B) or **Display** (AppData ≤ 1024 B) |
+| **Byte order** | Endianness of multi-byte fields (DataLength, Serial, DataMap integers, CRC): **Big** = MSB first, **Little** = LSB first |
+| **Count** | Packets to send then stop (`100` default; `0` = run until Stop) |
+
+Receive / verify with Wireshark or:
 
 ```bash
-python3 tools/udp_listener.py --port 9000
+python3 tools/udp_listener.py --port 61440
 ```
 
 ## Packet layout

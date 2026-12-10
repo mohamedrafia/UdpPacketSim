@@ -36,7 +36,7 @@ def parse_header(data, big_endian=True):
 def main():
     ap = argparse.ArgumentParser(description="UDP payload sniffer for UdpPacketSim")
     ap.add_argument("--host", default="0.0.0.0")
-    ap.add_argument("--port", type=int, default=9000)
+    ap.add_argument("--port", type=int, default=61440)
     ap.add_argument("--count", type=int, default=0, help="0 = forever")
     ap.add_argument("--little", action="store_true")
     args = ap.parse_args()

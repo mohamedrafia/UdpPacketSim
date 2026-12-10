@@ -1,9 +1,9 @@
 Parameter,Value
 DestIP,127.0.0.1
-DestPort,9000
+DestPort,61440
 LocalPort,0
 IntervalMs,100
-PacketCount,10
+PacketCount,100
 PacketType,Control
 ByteOrder,Big
 CrcMode,UDP_GetCRC

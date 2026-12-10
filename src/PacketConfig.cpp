@@ -504,6 +504,18 @@ int CPacketConfigLoader::ValidateAndLayout(SPacketConfig& cfg, std::string& errM
         return 15;
     }
 
+    if (cfg.network.destPort < SNetworkConfig::kDefaultDestPortMin
+        || cfg.network.destPort > SNetworkConfig::kDefaultDestPortMax)
+    {
+        char warn[160];
+        std::sprintf(warn,
+                     "DestPort %u is outside the usual peer listen range %u..%u.",
+                     static_cast<unsigned>(cfg.network.destPort),
+                     static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMin),
+                     static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMax));
+        cfg.warnings.push_back(warn);
+    }
+
     errMsg.clear();
     return 0;
 }

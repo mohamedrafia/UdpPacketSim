@@ -92,12 +92,21 @@ struct SNetworkConfig
     EDataLengthMeaning dataLengthMeaning;
     unsigned int randomSeed;    /**< 0 = use GetTickCount / time */
 
+    /** Peer UDP listen port range used by the target client application. */
+    enum
+    {
+        kDefaultDestPortMin = 61440,
+        kDefaultDestPortMax = 61447,
+        kDefaultDestPort    = 61440,
+        kDefaultPacketCount = 100
+    };
+
     SNetworkConfig()
         : destIp("127.0.0.1")
-        , destPort(9000)
+        , destPort(static_cast<unsigned short>(kDefaultDestPort))
         , localPort(0)
         , intervalMs(100)
-        , packetCount(0)
+        , packetCount(kDefaultPacketCount)
         , packetType(PacketType_Control)
         , byteOrder(ByteOrder_Big)
         , crcMode(CrcMode_UDP)

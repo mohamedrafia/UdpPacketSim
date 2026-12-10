@@ -126,10 +126,18 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_comboByteOrder.AddString(_T("Little"));
     m_comboByteOrder.SetCurSel(0);
 
-    m_editPort.SetWindowText(_T("9000"));
+    {
+        CString portDef;
+        portDef.Format(_T("%u"), static_cast<unsigned>(SNetworkConfig::kDefaultDestPort));
+        m_editPort.SetWindowText(portDef);
+    }
     m_editLocalPort.SetWindowText(_T("0"));
     m_editInterval.SetWindowText(_T("100"));
-    m_editCount.SetWindowText(_T("10"));
+    {
+        CString countDef;
+        countDef.Format(_T("%u"), static_cast<unsigned>(SNetworkConfig::kDefaultPacketCount));
+        m_editCount.SetWindowText(countDef);
+    }
     m_ipDest.SetAddress(127, 0, 0, 1);
 
     m_editHex.SetWindowText(_T(""));
@@ -159,6 +167,19 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     else
         AppendLog(_T("CRC self-test FAILED."));
 
+    AppendLog(_T("Mode: UDP sender (client). Peer app should listen/bind as UDP server."));
+    {
+        CString tip;
+        tip.Format(_T("Dest Port default %u (peer range %u..%u). Count default %u."),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPort),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMin),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultDestPortMax),
+                   static_cast<unsigned>(SNetworkConfig::kDefaultPacketCount));
+        AppendLog(tip);
+    }
+    AppendLog(_T("Local Port: our bind port (0 = OS picks any). Use 0 unless the peer requires a fixed source port."));
+    AppendLog(_T("Type: Control (AppData max 1280 B) or Display (AppData max 1024 B)."));
+    AppendLog(_T("Byte order: Big = network/MSB-first; Little = LSB-first for multi-byte fields + CRC."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
@@ -514,7 +535,16 @@ void CUdpPacketSimDlg::OnBnClickedStart()
     }
 
     SetRunningUi(true);
-    AppendLog(_T("Sending started."));
+    {
+        CString line;
+        line.Format(_T("Sending started -> %s:%u  interval=%ums  count=%u (0=infinite)  localPort=%u"),
+                    Utf8ToCString(m_config.network.destIp).GetString(),
+                    static_cast<unsigned>(m_config.network.destPort),
+                    m_config.network.intervalMs,
+                    m_config.network.packetCount,
+                    static_cast<unsigned>(m_config.network.localPort));
+        AppendLog(line);
+    }
 }
 
 void CUdpPacketSimDlg::OnBnClickedStop()
@@ -539,6 +569,15 @@ void CUdpPacketSimDlg::OnBnClickedSendOne()
         return;
     }
 
+    {
+        CString line;
+        line.Format(_T("Send One queued -> %s:%u  serial=%lu"),
+                    Utf8ToCString(m_config.network.destIp).GetString(),
+                    static_cast<unsigned>(m_config.network.destPort),
+                    m_nextSerial);
+        AppendLog(line);
+    }
+
     if (m_sender.SendOne(m_config, m_builder, m_nextSerial, m_hWnd, err) != 0)
     {
         AppendLog(Utf8ToCString(err));
@@ -559,8 +598,14 @@ LRESULT CUdpPacketSimDlg::OnPacketSent(WPARAM, LPARAM lParam)
     UpdateStatusBar(info->sentCount, info->serial, _T(""));
 
     CString line;
-    line.Format(_T("Sent #%lu serial=%lu len=%u"),
-                info->sentCount, info->serial, static_cast<unsigned>(info->bytes.size()));
+    line.Format(_T("TX #%lu -> %s:%u  serial=%lu  len=%u  type=%s  order=%s"),
+                info->sentCount,
+                Utf8ToCString(m_config.network.destIp).GetString(),
+                static_cast<unsigned>(m_config.network.destPort),
+                info->serial,
+                static_cast<unsigned>(info->bytes.size()),
+                Utf8ToCString(CPacketConfigLoader::PacketTypeToString(m_config.network.packetType)).GetString(),
+                Utf8ToCString(CPacketConfigLoader::ByteOrderToString(m_config.network.byteOrder)).GetString());
     AppendLog(line);
 
     delete info;
@@ -573,7 +618,13 @@ LRESULT CUdpPacketSimDlg::OnSendError(WPARAM, LPARAM lParam)
     if (!info)
         return 0;
     CString err = Utf8ToCString(info->error);
-    AppendLog(_T("ERROR: ") + err);
+    CString line;
+    line.Format(_T("ERROR TX -> %s:%u  serial=%lu  %s"),
+                Utf8ToCString(m_config.network.destIp).GetString(),
+                static_cast<unsigned>(m_config.network.destPort),
+                info->serial,
+                err.GetString());
+    AppendLog(line);
     UpdateStatusBar(info->sentCount, info->serial, err);
     delete info;
     return 0;
