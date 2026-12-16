@@ -276,14 +276,29 @@ void CUdpSender::PreparePacket(CPacketBuilder& builder, const SPacketConfig& cfg
                                std::string& faultLabel, std::string& errMsg)
 {
     errMsg.clear();
-    faultLabel = CPacketConfigLoader::PayloadFaultToString(cfg.network.payloadFault);
+    faultLabel = std::string(CPacketConfigLoader::PayloadFaultToString(cfg.network.payloadFault))
+                 + "+" + CPacketConfigLoader::CrcSelectToString(cfg.network.crcSelect);
+
     if (builder.Build(cfg, serial, packet) != 0)
     {
         errMsg = builder.LastError().empty() ? "Packet build failed." : builder.LastError();
         return;
     }
 
-    if (cfg.network.payloadFault == PayloadFault_Valid)
+    /* Body / layout faults (not CRC — that is controlled by crcSelect). */
+    if (cfg.network.payloadFault != PayloadFault_Valid
+        && cfg.network.payloadFault != PayloadFault_BadCrc)
+    {
+        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, cfg.network.payloadFault);
+    }
+
+    /* CRC: Existing = keep GetCRC; Not matching = force wrong trailer. */
+    if (cfg.network.crcSelect == CrcSelect_NotMatching
+        || cfg.network.payloadFault == PayloadFault_BadCrc)
+    {
+        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, PayloadFault_BadCrc);
+    }
+    else if (cfg.network.payloadFault == PayloadFault_Valid)
     {
         unsigned int crcStart = 0;
         unsigned int crcLen = 0;
@@ -300,14 +315,9 @@ void CUdpSender::PreparePacket(CPacketBuilder& builder, const SPacketConfig& cfg
         if (!CCrc16::ValidatePacket(&packet[0], packet.size(), crcStart, crcLen, cfg.crcOffset,
                                     cfg.network.byteOrder == ByteOrder_Big))
         {
-            errMsg = "CRC validation failed for Valid payload.";
+            errMsg = "CRC validation failed for Existing CRC + Valid payload.";
             return;
         }
-    }
-    else
-    {
-        /* Intentionally corrupt for negative testing against the client. */
-        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, cfg.network.payloadFault);
     }
     errMsg.clear();
 }

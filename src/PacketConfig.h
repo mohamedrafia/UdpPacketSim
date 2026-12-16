@@ -42,13 +42,23 @@ enum EDataLengthMeaning
 };
 
 /**
+ * CRC field behaviour after build (UI dropdown; Existing is default).
+ */
+enum ECrcSelect
+{
+    CrcSelect_Existing    = 0, /**< Keep correct UDP GetCRC (matches peer) */
+    CrcSelect_NotMatching = 1  /**< Deliberately wrong CRC (client should fail) */
+};
+
+/**
  * Payload integrity for negative testing against a UDP client.
  * Valid = normal packet; other modes deliberately corrupt the datagram.
+ * CRC mismatch is controlled separately by ECrcSelect (not BadCRC).
  */
 enum EPayloadFault
 {
-    PayloadFault_Valid           = 0, /**< Correct layout + CRC */
-    PayloadFault_BadCrc          = 1, /**< Flip CRC bytes after build */
+    PayloadFault_Valid           = 0, /**< Correct layout */
+    PayloadFault_BadCrc          = 1, /**< Legacy: flip CRC (prefer CrcSelect_NotMatching) */
     PayloadFault_Truncated       = 2, /**< Send only part of the packet */
     PayloadFault_WrongDataLength = 3, /**< Corrupt DataLength field */
     PayloadFault_Garbage         = 4  /**< Replace body with random bytes */
@@ -108,10 +118,11 @@ struct SNetworkConfig
     EPacketType packetType;
     EByteOrder byteOrder;
     ECrcMode crcMode;
+    ECrcSelect crcSelect;           /**< Existing (default) or Not matching */
     ECrcCoverage crcCoverage;
     EDataLengthMeaning dataLengthMeaning;
     unsigned int randomSeed;        /**< 0 = use GetTickCount / time */
-    EPayloadFault payloadFault;     /**< Valid or intentional corruption */
+    EPayloadFault payloadFault;     /**< Valid or intentional body corruption */
     EClientAddressMode clientAddrMode;
 
     /** This simulator BINDs as UDP server on these ports. */
@@ -141,6 +152,7 @@ struct SNetworkConfig
         , packetType(PacketType_Control)
         , byteOrder(ByteOrder_Big)
         , crcMode(CrcMode_UDP)
+        , crcSelect(CrcSelect_Existing)
         , crcCoverage(CrcCoverage_HeaderAndData)
         , dataLengthMeaning(DataLengthMeaning_DataOnly)
         , randomSeed(0)
@@ -283,8 +295,10 @@ public:
     static const char* FieldModeToString(EFieldMode m);
     static const char* FieldIdToString(EFieldId id);
     static const char* PayloadFaultToString(EPayloadFault f);
+    static const char* CrcSelectToString(ECrcSelect s);
     static const char* ClientAddrModeToString(EClientAddressMode m);
     static EPayloadFault ParsePayloadFault(const std::string& name);
+    static ECrcSelect ParseCrcSelect(const std::string& name);
     static EClientAddressMode ParseClientAddrMode(const std::string& name);
 
     /**

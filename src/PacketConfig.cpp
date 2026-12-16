@@ -185,6 +185,11 @@ const char* CPacketConfigLoader::PayloadFaultToString(EPayloadFault f)
     }
 }
 
+const char* CPacketConfigLoader::CrcSelectToString(ECrcSelect s)
+{
+    return (s == CrcSelect_NotMatching) ? "NotMatching" : "Existing";
+}
+
 const char* CPacketConfigLoader::ClientAddrModeToString(EClientAddressMode m)
 {
     return (m == ClientAddr_LearnFromRx) ? "LearnFromRx" : "Configured";
@@ -202,6 +207,15 @@ EPayloadFault CPacketConfigLoader::ParsePayloadFault(const std::string& name)
     if (n.find("garbage") != std::string::npos || n.find("random") != std::string::npos)
         return PayloadFault_Garbage;
     return PayloadFault_Valid;
+}
+
+ECrcSelect CPacketConfigLoader::ParseCrcSelect(const std::string& name)
+{
+    std::string n = ToLower(Trim(name));
+    if (n.find("not") != std::string::npos || n.find("mismatch") != std::string::npos
+        || n.find("wrong") != std::string::npos || n == "new")
+        return CrcSelect_NotMatching;
+    return CrcSelect_Existing;
 }
 
 EClientAddressMode CPacketConfigLoader::ParseClientAddrMode(const std::string& name)
@@ -361,6 +375,12 @@ int CPacketConfigLoader::LoadFromSheets(const std::vector<std::vector<std::strin
         std::string key = netMap.count("payloadfault") ? "payloadfault"
                         : (netMap.count("faultmode") ? "faultmode" : "integrity");
         out.network.payloadFault = ParsePayloadFault(netMap[key]);
+    }
+    if (netMap.count("crcselect") || netMap.count("crcmatch") || netMap.count("crcui"))
+    {
+        std::string key = netMap.count("crcselect") ? "crcselect"
+                        : (netMap.count("crcmatch") ? "crcmatch" : "crcui");
+        out.network.crcSelect = ParseCrcSelect(netMap[key]);
     }
     if (netMap.count("clientaddrmode") || netMap.count("clientmode"))
     {

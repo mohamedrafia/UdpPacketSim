@@ -34,8 +34,9 @@ This simulator is the **UDP server** (`SOCK_DGRAM` + **`BIND`** on **61440..6144
 1. Start `UdpPacketSim.exe`
 2. **Browse…** → **Load** `config/PacketConfig.xlsx`
 3. Set **Bind Port** (server) to e.g. `61440`, and **Client IP/Port** to where the client receives (or use **LearnFromRx**)
-4. Choose **Payload**: `Valid` or `BadCRC` / `Truncated` / `WrongDataLength` / `Garbage`
-5. **Send One** or **Start** / **Stop** — the log shows server bind port, client endpoint, and payload mode
+4. Choose **CRC**: `Existing` (default, UDP GetCRC) or `Not matching` (wrong CRC)
+5. Choose **Payload**: `Valid` / `Truncated` / `WrongDataLength` / `Garbage`
+6. **Send One** or **Start** / **Stop** — the log shows bind port, client, CRC, and payload mode
 
 | UI field | Meaning |
 |----------|---------|
@@ -44,7 +45,8 @@ This simulator is the **UDP server** (`SOCK_DGRAM` + **`BIND`** on **61440..6144
 | **Client addr** | **Configured** = use Client IP/Port; **LearnFromRx** = wait for the client’s first datagram, then reply to that peer |
 | **Type** | **Control** (AppData ≤ 1280 B) or **Display** (AppData ≤ 1024 B) |
 | **Byte order** | Multi-byte field endianness: **Big** / **Little** |
-| **Payload** | **Valid** or deliberate corruption for negative testing |
+| **CRC** | **Existing** (default) = correct UDP GetCRC; **Not matching** = deliberately wrong CRC |
+| **Payload** | **Valid** or body corruption for negative testing |
 | **Count** | Packets to send then stop (`100` default; `0` = until Stop) |
 
 ```bash

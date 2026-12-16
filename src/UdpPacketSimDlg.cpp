@@ -83,6 +83,7 @@ void CUdpPacketSimDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_EDIT_COUNT, m_editCount);
     DDX_Control(pDX, IDC_COMBO_PACKETTYPE, m_comboPacketType);
     DDX_Control(pDX, IDC_COMBO_BYTEORDER, m_comboByteOrder);
+    DDX_Control(pDX, IDC_COMBO_CRCSELECT, m_comboCrcSelect);
     DDX_Control(pDX, IDC_COMBO_PAYLOADFAULT, m_comboPayloadFault);
     DDX_Control(pDX, IDC_COMBO_CLIENTMODE, m_comboClientMode);
     DDX_Control(pDX, IDC_BTN_START, m_btnStart);
@@ -129,8 +130,11 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_comboByteOrder.AddString(_T("Little"));
     m_comboByteOrder.SetCurSel(0);
 
+    m_comboCrcSelect.AddString(_T("Existing"));
+    m_comboCrcSelect.AddString(_T("Not matching"));
+    m_comboCrcSelect.SetCurSel(0); /* Existing = default */
+
     m_comboPayloadFault.AddString(_T("Valid"));
-    m_comboPayloadFault.AddString(_T("BadCRC"));
     m_comboPayloadFault.AddString(_T("Truncated"));
     m_comboPayloadFault.AddString(_T("WrongDataLength"));
     m_comboPayloadFault.AddString(_T("Garbage"));
@@ -199,7 +203,8 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     AppendLog(_T("Client IP/Port: where sendto() delivers test packets (Configured), or LearnFromRx waits for the client first."));
     AppendLog(_T("Type: Control (AppData max 1280 B) or Display (AppData max 1024 B)."));
     AppendLog(_T("Byte order: Big = MSB-first; Little = LSB-first for multi-byte fields + CRC."));
-    AppendLog(_T("Payload: Valid, or BadCRC/Truncated/WrongDataLength/Garbage to stress the client."));
+    AppendLog(_T("CRC: Existing (UDP GetCRC, default) or Not matching (wrong CRC for client fail tests)."));
+    AppendLog(_T("Payload: Valid, Truncated, WrongDataLength, or Garbage."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
@@ -262,6 +267,7 @@ void CUdpPacketSimDlg::SetRunningUi(bool running)
     m_editCount.EnableWindow(en);
     m_comboPacketType.EnableWindow(en);
     m_comboByteOrder.EnableWindow(en);
+    m_comboCrcSelect.EnableWindow(en);
     m_comboPayloadFault.EnableWindow(en);
     m_comboClientMode.EnableWindow(en);
 
@@ -326,7 +332,25 @@ void CUdpPacketSimDlg::PopulateFieldsFromConfig()
 
     m_comboPacketType.SetCurSel(m_config.network.packetType == PacketType_Display ? 1 : 0);
     m_comboByteOrder.SetCurSel(m_config.network.byteOrder == ByteOrder_Little ? 1 : 0);
-    m_comboPayloadFault.SetCurSel(static_cast<int>(m_config.network.payloadFault));
+    m_comboCrcSelect.SetCurSel(m_config.network.crcSelect == CrcSelect_NotMatching ? 1 : 0);
+    {
+        int payloadSel = 0;
+        switch (m_config.network.payloadFault)
+        {
+        case PayloadFault_Truncated: payloadSel = 1; break;
+        case PayloadFault_WrongDataLength: payloadSel = 2; break;
+        case PayloadFault_Garbage: payloadSel = 3; break;
+        case PayloadFault_BadCrc:
+            /* Legacy sheet value: map to Valid payload + Not matching CRC */
+            m_config.network.crcSelect = CrcSelect_NotMatching;
+            m_comboCrcSelect.SetCurSel(1);
+            payloadSel = 0;
+            break;
+        case PayloadFault_Valid:
+        default: payloadSel = 0; break;
+        }
+        m_comboPayloadFault.SetCurSel(payloadSel);
+    }
     m_comboClientMode.SetCurSel(m_config.network.clientAddrMode == ClientAddr_LearnFromRx ? 1 : 0);
     m_config.network.crcMode = CrcMode_UDP;
 }
@@ -357,9 +381,18 @@ void CUdpPacketSimDlg::ApplyUiOverridesToConfig()
     m_config.network.packetType = (sel == 1) ? PacketType_Display : PacketType_Control;
     sel = m_comboByteOrder.GetCurSel();
     m_config.network.byteOrder = (sel == 1) ? ByteOrder_Little : ByteOrder_Big;
+    sel = m_comboCrcSelect.GetCurSel();
+    m_config.network.crcSelect = (sel == 1) ? CrcSelect_NotMatching : CrcSelect_Existing;
     sel = m_comboPayloadFault.GetCurSel();
     if (sel < 0) sel = 0;
-    m_config.network.payloadFault = static_cast<EPayloadFault>(sel);
+    switch (sel)
+    {
+    case 1: m_config.network.payloadFault = PayloadFault_Truncated; break;
+    case 2: m_config.network.payloadFault = PayloadFault_WrongDataLength; break;
+    case 3: m_config.network.payloadFault = PayloadFault_Garbage; break;
+    case 0:
+    default: m_config.network.payloadFault = PayloadFault_Valid; break;
+    }
     sel = m_comboClientMode.GetCurSel();
     m_config.network.clientAddrMode = (sel == 1) ? ClientAddr_LearnFromRx : ClientAddr_Configured;
     m_config.network.crcMode = CrcMode_UDP;
@@ -566,10 +599,11 @@ void CUdpPacketSimDlg::OnBnClickedStart()
     SetRunningUi(true);
     {
         CString line;
-        line.Format(_T("UDP SERVER bound :%u -> client %s:%u  payload=%s  clientAddr=%s  count=%u"),
+        line.Format(_T("UDP SERVER bound :%u -> client %s:%u  crc=%s  payload=%s  clientAddr=%s  count=%u"),
                     static_cast<unsigned>(m_config.network.localPort),
                     Utf8ToCString(m_config.network.destIp).GetString(),
                     static_cast<unsigned>(m_config.network.destPort),
+                    Utf8ToCString(CPacketConfigLoader::CrcSelectToString(m_config.network.crcSelect)).GetString(),
                     Utf8ToCString(CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)).GetString(),
                     Utf8ToCString(CPacketConfigLoader::ClientAddrModeToString(m_config.network.clientAddrMode)).GetString(),
                     m_config.network.packetCount);
@@ -601,11 +635,12 @@ void CUdpPacketSimDlg::OnBnClickedSendOne()
 
     {
         CString line;
-        line.Format(_T("Send One from bound :%u -> client %s:%u  serial=%lu  payload=%s"),
+        line.Format(_T("Send One from bound :%u -> client %s:%u  serial=%lu  crc=%s  payload=%s"),
                     static_cast<unsigned>(m_config.network.localPort),
                     Utf8ToCString(m_config.network.destIp).GetString(),
                     static_cast<unsigned>(m_config.network.destPort),
                     m_nextSerial,
+                    Utf8ToCString(CPacketConfigLoader::CrcSelectToString(m_config.network.crcSelect)).GetString(),
                     Utf8ToCString(CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)).GetString());
         AppendLog(line);
     }
@@ -640,7 +675,7 @@ LRESULT CUdpPacketSimDlg::OnPacketSent(WPARAM, LPARAM lParam)
                             ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
                             : info->faultLabel.c_str();
     CString line;
-    line.Format(_T("TX #%lu  serverBind=:%u  client=%s  serial=%lu  len=%u  payload=%s  type=%s"),
+    line.Format(_T("TX #%lu  serverBind=:%u  client=%s  serial=%lu  len=%u  %s  type=%s"),
                 info->sentCount,
                 static_cast<unsigned>(info->bindPort ? info->bindPort : m_config.network.localPort),
                 peer.GetString(),

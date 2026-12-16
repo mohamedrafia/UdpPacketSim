@@ -11,4 +11,5 @@ CrcCoverage,Header+Data
 DataLengthMeaning,DataOnly
 RandomSeed,0
 PayloadFault,Valid
+CrcSelect,Existing
 ClientAddrMode,Configured
