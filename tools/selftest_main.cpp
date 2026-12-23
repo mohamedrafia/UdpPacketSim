@@ -67,6 +67,13 @@ int main(int argc, char** argv)
     }
     Expect(offDataLen == 0 && offDest == 2 && offSerial == 3 && offSrc == 7 && offRes == 8,
            "Header offsets 0,2,3,7,8");
+    Expect(cfg.network.payloadFault == PayloadFault_Valid, "Default PayloadFault is Valid");
+    Expect(CPacketConfigLoader::ParsePayloadFault("Valid") == PayloadFault_Valid, "Parse Valid");
+    Expect(CPacketConfigLoader::ParsePayloadFault("BadCRC") == PayloadFault_BadCrc, "Parse BadCRC");
+    Expect(CPacketConfigLoader::ParsePayloadFault("Truncated") == PayloadFault_Truncated, "Parse Truncated");
+    Expect(CPacketConfigLoader::ParsePayloadFault("WrongDataLength") == PayloadFault_WrongDataLength,
+           "Parse WrongDataLength");
+    Expect(CPacketConfigLoader::ParsePayloadFault("Garbage") == PayloadFault_Garbage, "Parse Garbage");
 
     CPacketBuilder builder(cfg);
     std::vector<BYTE> pkt1;
@@ -83,6 +90,33 @@ int main(int argc, char** argv)
 
     Expect(CCrc16::ValidatePacket(&pkt1[0], pkt1.size(), 0, cfg.crcOffset, cfg.crcOffset, true),
            "Outgoing CRC validates with UDP GetCRC");
+
+    {
+        std::vector<BYTE> validCopy = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(validCopy, cfg, PayloadFault_Valid);
+        Expect(validCopy.size() == pkt1.size() && validCopy[0] == pkt1[0] && validCopy[cfg.crcOffset] == pkt1[cfg.crcOffset],
+               "Valid payload leaves packet unchanged");
+
+        std::vector<BYTE> badCrc = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(badCrc, cfg, PayloadFault_BadCrc);
+        Expect(!CCrc16::ValidatePacket(&badCrc[0], badCrc.size(), 0, cfg.crcOffset, cfg.crcOffset, true),
+               "BadCRC payload fails CRC check");
+
+        std::vector<BYTE> trunc = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(trunc, cfg, PayloadFault_Truncated);
+        Expect(trunc.size() < pkt1.size() && trunc.size() > 0, "Truncated payload is shorter");
+
+        std::vector<BYTE> wrongLen = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(wrongLen, cfg, PayloadFault_WrongDataLength);
+        Expect(wrongLen.size() == pkt1.size() && wrongLen[0] == 0xFF && wrongLen[1] == 0xFF,
+               "WrongDataLength writes 0xFFFF");
+        Expect(CCrc16::ValidatePacket(&wrongLen[0], wrongLen.size(), 0, cfg.crcOffset, cfg.crcOffset, true),
+               "WrongDataLength keeps a matching CRC");
+
+        std::vector<BYTE> garbage = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(garbage, cfg, PayloadFault_Garbage);
+        Expect(garbage.size() == pkt1.size() && garbage[0] != pkt1[0], "Garbage overwrites packet bytes");
+    }
 
     std::vector<BYTE> pkt2;
     Expect(builder.Build(cfg, 1, pkt2) == 0, "Build serial 1");

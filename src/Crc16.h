@@ -2,8 +2,7 @@
  * @file Crc16.h
  * @brief UDP communication CRC (project table method from UDPCommThread::GetCRC).
  *
- * C++98. Packet build always computes with the existing GetCRC tables.
- * UI may then leave that CRC (Existing) or force a non-matching value.
+ * C++98. One fixed algorithm for all packets — no mode dropdown.
  */
 #ifndef UDPPACKETSIM_CRC16_H
 #define UDPPACKETSIM_CRC16_H
@@ -11,13 +10,13 @@
 #include <cstddef>
 
 /**
- * CRC algorithm used when building the field (always existing UDP GetCRC).
- * UI "Existing" / "Not matching" is ECrcSelect in PacketConfig.h.
+ * Retained for config compatibility; packet building always uses the
+ * attached UDPCommThread CRC tables (CrcMode_UDP).
  */
 enum ECrcMode
 {
-    CrcMode_UDP     = 0, /**< CRCTblUDP1/CRCTblUDP2 GetCRC */
-    CrcMode_CCITT   = 0, /**< alias */
+    CrcMode_UDP     = 0, /**< CRCTblUDP1/CRCTblUDP2 GetCRC (required) */
+    CrcMode_CCITT   = 0, /**< alias — mapped to UDP method */
     CrcMode_IBM     = 0,
     CrcMode_MODBUS  = 0
 };

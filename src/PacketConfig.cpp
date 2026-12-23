@@ -185,16 +185,6 @@ const char* CPacketConfigLoader::PayloadFaultToString(EPayloadFault f)
     }
 }
 
-const char* CPacketConfigLoader::CrcSelectToString(ECrcSelect s)
-{
-    return (s == CrcSelect_NotMatching) ? "NotMatching" : "Existing";
-}
-
-const char* CPacketConfigLoader::ClientAddrModeToString(EClientAddressMode m)
-{
-    return (m == ClientAddr_LearnFromRx) ? "LearnFromRx" : "Configured";
-}
-
 EPayloadFault CPacketConfigLoader::ParsePayloadFault(const std::string& name)
 {
     std::string n = ToLower(Trim(name));
@@ -204,27 +194,9 @@ EPayloadFault CPacketConfigLoader::ParsePayloadFault(const std::string& name)
         return PayloadFault_Truncated;
     if (n.find("length") != std::string::npos || n.find("datalen") != std::string::npos)
         return PayloadFault_WrongDataLength;
-    if (n.find("garbage") != std::string::npos || n.find("random") != std::string::npos)
+    if (n.find("garbage") != std::string::npos)
         return PayloadFault_Garbage;
     return PayloadFault_Valid;
-}
-
-ECrcSelect CPacketConfigLoader::ParseCrcSelect(const std::string& name)
-{
-    std::string n = ToLower(Trim(name));
-    if (n.find("not") != std::string::npos || n.find("mismatch") != std::string::npos
-        || n.find("wrong") != std::string::npos || n == "new")
-        return CrcSelect_NotMatching;
-    return CrcSelect_Existing;
-}
-
-EClientAddressMode CPacketConfigLoader::ParseClientAddrMode(const std::string& name)
-{
-    std::string n = ToLower(Trim(name));
-    if (n.find("learn") != std::string::npos || n.find("rx") != std::string::npos
-        || n.find("recv") != std::string::npos)
-        return ClientAddr_LearnFromRx;
-    return ClientAddr_Configured;
 }
 
 void CPacketConfigLoader::ApplyPayloadFault(std::vector<unsigned char>& packet,
@@ -251,11 +223,39 @@ void CPacketConfigLoader::ApplyPayloadFault(std::vector<unsigned char>& packet,
             packet.resize(1);
         break;
     case PayloadFault_WrongDataLength:
-        /* Corrupt the DataLength field at offset 0 (default 2 bytes). */
-        if (packet.size() >= 2)
         {
-            packet[0] = 0xFF;
-            packet[1] = 0xFF;
+            unsigned int off = 0;
+            unsigned int sizeBytes = 2;
+            for (i = 0; i < cfg.fields.size(); ++i)
+            {
+                if (cfg.fields[i].fieldId == FieldId_DataLength)
+                {
+                    off = cfg.fields[i].offsetInPacket;
+                    sizeBytes = cfg.fields[i].sizeBytes;
+                    break;
+                }
+            }
+            if (sizeBytes >= 2 && off + 1 < packet.size())
+            {
+                packet[off] = 0xFF;
+                packet[off + 1] = 0xFF;
+                /* Keep CRC consistent with the corrupted header so the fault is the length. */
+                if (cfg.network.crcCoverage != CrcCoverage_DataOnly
+                    && cfg.crcOffset + 1 < packet.size())
+                {
+                    unsigned short crc = CCrc16::Compute(&packet[0], cfg.crcOffset);
+                    if (cfg.network.byteOrder == ByteOrder_Big)
+                    {
+                        packet[cfg.crcOffset] = static_cast<unsigned char>((crc >> 8) & 0xFF);
+                        packet[cfg.crcOffset + 1] = static_cast<unsigned char>(crc & 0xFF);
+                    }
+                    else
+                    {
+                        packet[cfg.crcOffset] = static_cast<unsigned char>(crc & 0xFF);
+                        packet[cfg.crcOffset + 1] = static_cast<unsigned char>((crc >> 8) & 0xFF);
+                    }
+                }
+            }
         }
         break;
     case PayloadFault_Garbage:
@@ -370,22 +370,11 @@ int CPacketConfigLoader::LoadFromSheets(const std::vector<std::vector<std::strin
         out.network.dataLengthMeaning = ParseDataLengthMeaning(netMap["datalengthmeaning"]);
     if (netMap.count("randomseed"))
         ParseUInt(netMap["randomseed"], out.network.randomSeed);
-    if (netMap.count("payloadfault") || netMap.count("faultmode") || netMap.count("integrity"))
+    if (netMap.count("payloadfault") || netMap.count("faultmode") || netMap.count("payload"))
     {
         std::string key = netMap.count("payloadfault") ? "payloadfault"
-                        : (netMap.count("faultmode") ? "faultmode" : "integrity");
+                        : (netMap.count("faultmode") ? "faultmode" : "payload");
         out.network.payloadFault = ParsePayloadFault(netMap[key]);
-    }
-    if (netMap.count("crcselect") || netMap.count("crcmatch") || netMap.count("crcui"))
-    {
-        std::string key = netMap.count("crcselect") ? "crcselect"
-                        : (netMap.count("crcmatch") ? "crcmatch" : "crcui");
-        out.network.crcSelect = ParseCrcSelect(netMap[key]);
-    }
-    if (netMap.count("clientaddrmode") || netMap.count("clientmode"))
-    {
-        std::string key = netMap.count("clientaddrmode") ? "clientaddrmode" : "clientmode";
-        out.network.clientAddrMode = ParseClientAddrMode(netMap[key]);
     }
 
     /* ---- PacketConfig ---- */
@@ -612,22 +601,8 @@ int CPacketConfigLoader::ValidateAndLayout(SPacketConfig& cfg, std::string& errM
 
     if (cfg.network.destIp.empty())
     {
-        errMsg = "Client DestIP is empty.";
+        errMsg = "DestIP is empty.";
         return 15;
-    }
-
-    /* Server BIND port must be in 61440..61447 for this project. */
-    if (cfg.network.localPort < SNetworkConfig::kDefaultBindPortMin
-        || cfg.network.localPort > SNetworkConfig::kDefaultBindPortMax)
-    {
-        char buf[192];
-        std::sprintf(buf,
-                     "Server bind LocalPort %u must be in %u..%u (UDP server mode).",
-                     static_cast<unsigned>(cfg.network.localPort),
-                     static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMin),
-                     static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMax));
-        errMsg = buf;
-        return 16;
     }
 
     errMsg.clear();

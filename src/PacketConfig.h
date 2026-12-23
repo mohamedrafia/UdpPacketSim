@@ -42,33 +42,15 @@ enum EDataLengthMeaning
 };
 
 /**
- * CRC field behaviour after build (UI dropdown; Existing is default).
- */
-enum ECrcSelect
-{
-    CrcSelect_Existing    = 0, /**< Keep correct UDP GetCRC (matches peer) */
-    CrcSelect_NotMatching = 1  /**< Deliberately wrong CRC (client should fail) */
-};
-
-/**
- * Payload integrity for negative testing against a UDP client.
- * Valid = normal packet; other modes deliberately corrupt the datagram.
- * CRC mismatch is controlled separately by ECrcSelect (not BadCRC).
+ * Outgoing payload integrity (UI dropdown). Valid is the default.
  */
 enum EPayloadFault
 {
-    PayloadFault_Valid           = 0, /**< Correct layout */
-    PayloadFault_BadCrc          = 1, /**< Legacy: flip CRC (prefer CrcSelect_NotMatching) */
+    PayloadFault_Valid           = 0, /**< Correct layout + CRC */
+    PayloadFault_BadCrc          = 1, /**< Flip CRC bytes after build */
     PayloadFault_Truncated       = 2, /**< Send only part of the packet */
     PayloadFault_WrongDataLength = 3, /**< Corrupt DataLength field */
-    PayloadFault_Garbage         = 4  /**< Replace body with random bytes */
-};
-
-/** How the server learns the client address to sendto(). */
-enum EClientAddressMode
-{
-    ClientAddr_Configured = 0, /**< Use DestIP:DestPort from UI/config */
-    ClientAddr_LearnFromRx = 1 /**< BIND, wait for first client datagram, then reply */
+    PayloadFault_Garbage         = 4  /**< Replace body with patterned bytes */
 };
 
 /** Field fill mode from PacketConfig / DataMap sheets. */
@@ -110,54 +92,32 @@ enum
  */
 struct SNetworkConfig
 {
-    std::string destIp;             /**< Client IP (sendto target when Configured) */
-    unsigned short destPort;        /**< Client UDP port */
-    unsigned short localPort;       /**< Server BIND port (required; 61440..61447) */
+    std::string destIp;
+    unsigned short destPort;
+    unsigned short localPort;   /**< 0 = any */
     unsigned int intervalMs;
-    unsigned int packetCount;       /**< 0 = infinite */
+    unsigned int packetCount;   /**< 0 = infinite */
     EPacketType packetType;
     EByteOrder byteOrder;
     ECrcMode crcMode;
-    ECrcSelect crcSelect;           /**< Existing (default) or Not matching */
     ECrcCoverage crcCoverage;
     EDataLengthMeaning dataLengthMeaning;
-    unsigned int randomSeed;        /**< 0 = use GetTickCount / time */
-    EPayloadFault payloadFault;     /**< Valid or intentional body corruption */
-    EClientAddressMode clientAddrMode;
-
-    /** This simulator BINDs as UDP server on these ports. */
-    enum
-    {
-        kDefaultBindPortMin = 61440,
-        kDefaultBindPortMax = 61447,
-        kDefaultBindPort    = 61440,
-        kDefaultClientPort  = 50000,
-        kDefaultPacketCount = 100
-    };
-
-    /** Kept as aliases for older call sites / warnings. */
-    enum
-    {
-        kDefaultDestPortMin = kDefaultBindPortMin,
-        kDefaultDestPortMax = kDefaultBindPortMax,
-        kDefaultDestPort    = kDefaultBindPort
-    };
+    unsigned int randomSeed;    /**< 0 = use GetTickCount / time */
+    EPayloadFault payloadFault; /**< Valid (default) or intentional bad payload */
 
     SNetworkConfig()
         : destIp("127.0.0.1")
-        , destPort(static_cast<unsigned short>(kDefaultClientPort))
-        , localPort(static_cast<unsigned short>(kDefaultBindPort))
+        , destPort(9000)
+        , localPort(0)
         , intervalMs(100)
-        , packetCount(kDefaultPacketCount)
+        , packetCount(0)
         , packetType(PacketType_Control)
         , byteOrder(ByteOrder_Big)
         , crcMode(CrcMode_UDP)
-        , crcSelect(CrcSelect_Existing)
         , crcCoverage(CrcCoverage_HeaderAndData)
         , dataLengthMeaning(DataLengthMeaning_DataOnly)
         , randomSeed(0)
         , payloadFault(PayloadFault_Valid)
-        , clientAddrMode(ClientAddr_Configured)
     {
     }
 };
@@ -295,16 +255,9 @@ public:
     static const char* FieldModeToString(EFieldMode m);
     static const char* FieldIdToString(EFieldId id);
     static const char* PayloadFaultToString(EPayloadFault f);
-    static const char* CrcSelectToString(ECrcSelect s);
-    static const char* ClientAddrModeToString(EClientAddressMode m);
     static EPayloadFault ParsePayloadFault(const std::string& name);
-    static ECrcSelect ParseCrcSelect(const std::string& name);
-    static EClientAddressMode ParseClientAddrMode(const std::string& name);
 
-    /**
-     * Apply intentional corruption for negative testing.
-     * @return short label of the fault applied (for logs).
-     */
+    /** Apply intentional corruption after a valid packet is built. */
     static void ApplyPayloadFault(std::vector<unsigned char>& packet,
                                   const SPacketConfig& cfg,
                                   EPayloadFault fault);

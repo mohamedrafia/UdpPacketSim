@@ -29,28 +29,17 @@ cmake --build build
 
 ## Run
 
-This simulator is the **UDP server** (`SOCK_DGRAM` + **`BIND`** on **61440..61447**). Your existing application is the **UDP client** that connects/talks to that server. The simulator then `sendto()`s valid or intentionally **invalid** payloads so you can check whether the client fails on bad data.
-
 1. Start `UdpPacketSim.exe`
-2. **Browse…** → **Load** `config/PacketConfig.xlsx`
-3. Set **Bind Port** (server) to e.g. `61440`, and **Client IP/Port** to where the client receives (or use **LearnFromRx**)
-4. Choose **CRC**: `Existing` (default, UDP GetCRC) or `Not matching` (wrong CRC)
-5. Choose **Payload**: `Valid` / `Truncated` / `WrongDataLength` / `Garbage`
-6. **Send One** or **Start** / **Stop** — the log shows bind port, client, CRC, and payload mode
+2. **Browse…** to `config/PacketConfig.xlsx` (or any of the `PacketConfig_*.csv` files)
+3. **Load** / **Reload**
+4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
+5. **Payload** dropdown: `Valid` (default), `BadCRC`, `Truncated`, `WrongDataLength`, `Garbage`
+6. **Send One** or **Start** / **Stop**
 
-| UI field | Meaning |
-|----------|---------|
-| **Bind Port** | Server listen/bind port for this simulator (**required** `61440`–`61447`) |
-| **Client IP / Client Port** | Existing UDP client address used by `sendto` when Client addr = **Configured** |
-| **Client addr** | **Configured** = use Client IP/Port; **LearnFromRx** = wait for the client’s first datagram, then reply to that peer |
-| **Type** | **Control** (AppData ≤ 1280 B) or **Display** (AppData ≤ 1024 B) |
-| **Byte order** | Multi-byte field endianness: **Big** / **Little** |
-| **CRC** | **Existing** (default) = correct UDP GetCRC; **Not matching** = deliberately wrong CRC |
-| **Payload** | **Valid** or body corruption for negative testing |
-| **Count** | Packets to send then stop (`100` default; `0` = until Stop) |
+Receive with Wireshark or:
 
 ```bash
-python3 tools/udp_listener.py --port 50000   # optional: watch what the server sendto()s to a client port
+python3 tools/udp_listener.py --port 9000
 ```
 
 ## Packet layout
@@ -65,7 +54,7 @@ Default sample config builds **270** bytes (`12 + 256 + 2`). Header field offset
 
 ## Excel sheets
 
-- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode (ignored; fixed UDP GetCRC), CrcCoverage, DataLengthMeaning, RandomSeed
+- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode (ignored; fixed UDP GetCRC), CrcCoverage, DataLengthMeaning, RandomSeed, PayloadFault (optional: Valid default, BadCRC, Truncated, WrongDataLength, Garbage)
 - **PacketConfig** — Seq, Field, Section, Size(Bytes), Mode, Value, Min, Max, Note
 - **DataMap** — Name, Offset, Length, Mode, Min, Max, FixedValue, Note (offset relative to AppData)
 

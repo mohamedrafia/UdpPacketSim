@@ -1,9 +1,9 @@
 Parameter,Value
 DestIP,127.0.0.1
-DestPort,50000
-LocalPort,61440
+DestPort,9000
+LocalPort,0
 IntervalMs,100
-PacketCount,100
+PacketCount,10
 PacketType,Control
 ByteOrder,Big
 CrcMode,UDP_GetCRC
@@ -11,5 +11,3 @@ CrcCoverage,Header+Data
 DataLengthMeaning,DataOnly
 RandomSeed,0
 PayloadFault,Valid
-CrcSelect,Existing
-ClientAddrMode,Configured

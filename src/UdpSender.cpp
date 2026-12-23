@@ -1,6 +1,6 @@
 /**
  * @file UdpSender.cpp
- * @brief UDP server BIND + sendto client (valid / invalid payloads).
+ * @brief UDP send + worker thread.
  */
 #include "UdpSender.h"
 #include "Crc16.h"
@@ -10,9 +10,36 @@
 #include <process.h>
 #include <ws2tcpip.h>
 #include <cstdio>
-#include <cstring>
 
 #pragma comment(lib, "ws2_32.lib")
+
+namespace
+{
+bool ValidateOutgoingCrc(const SPacketConfig& cfg, const std::vector<BYTE>& packet, std::string& errMsg)
+{
+    unsigned int crcStart = 0;
+    unsigned int crcLen = 0;
+    if (cfg.network.crcCoverage == CrcCoverage_DataOnly)
+    {
+        crcStart = cfg.appDataOffset;
+        crcLen = cfg.appDataSize;
+    }
+    else
+    {
+        crcStart = 0;
+        crcLen = cfg.crcOffset;
+    }
+
+    if (packet.empty()
+        || !CCrc16::ValidatePacket(&packet[0], packet.size(), crcStart, crcLen, cfg.crcOffset,
+                                   cfg.network.byteOrder == ByteOrder_Big))
+    {
+        errMsg = "CRC check failed before send (UDP GetCRC).";
+        return false;
+    }
+    return true;
+}
+} /* anonymous */
 
 long CUdpSender::s_wsaUsers = 0;
 
@@ -21,17 +48,14 @@ CUdpSender::CUdpSender()
     , m_stopEvent(0)
     , m_thread(0)
     , m_csInit(false)
-    , m_havePeer(false)
     , m_notifyWnd(0)
     , m_running(0)
     , m_sentCount(0)
     , m_serial(0)
-    , m_boundPort(0)
 {
-    memset(&m_peer, 0, sizeof(m_peer));
     InitializeCriticalSection(&m_cs);
     m_csInit = true;
-    m_stopEvent = CreateEvent(0, TRUE, FALSE, 0);
+    m_stopEvent = CreateEvent(0, TRUE, FALSE, 0); /* manual-reset */
 }
 
 CUdpSender::~CUdpSender()
@@ -79,104 +103,57 @@ void CUdpSender::ReleaseWsa()
         WSACleanup();
 }
 
-std::string CUdpSender::PeerEndpoint() const
-{
-#ifdef _WIN32
-    if (!m_havePeer)
-        return std::string("(no client yet)");
-    char buf[64];
-    unsigned long a = ntohl(m_peer.sin_addr.s_addr);
-    std::sprintf(buf, "%u.%u.%u.%u:%u",
-                 static_cast<unsigned>((a >> 24) & 0xff),
-                 static_cast<unsigned>((a >> 16) & 0xff),
-                 static_cast<unsigned>((a >> 8) & 0xff),
-                 static_cast<unsigned>(a & 0xff),
-                 static_cast<unsigned>(ntohs(m_peer.sin_port)));
-    return std::string(buf);
-#else
-    return std::string();
-#endif
-}
-
 int CUdpSender::Open(const SNetworkConfig& net, std::string& errMsg)
 {
     Close();
     if (EnsureWsa(errMsg) != 0)
         return 1;
 
-    if (net.localPort < SNetworkConfig::kDefaultBindPortMin
-        || net.localPort > SNetworkConfig::kDefaultBindPortMax)
+    if (net.destPort < 1 || net.destPort > 65535)
     {
-        char buf[128];
-        std::sprintf(buf, "Server BIND port must be %u..%u.",
-                     static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMin),
-                     static_cast<unsigned>(SNetworkConfig::kDefaultBindPortMax));
-        errMsg = buf;
+        errMsg = "DestPort must be in 1..65535.";
         ReleaseWsa();
         return 2;
     }
 
-    if (net.clientAddrMode == ClientAddr_Configured)
+    unsigned long addr = inet_addr(net.destIp.c_str());
+    if (addr == INADDR_NONE)
     {
-        if (net.destPort < 1 || net.destPort > 65535)
-        {
-            errMsg = "Client DestPort must be in 1..65535.";
-            ReleaseWsa();
-            return 3;
-        }
-        unsigned long addr = inet_addr(net.destIp.c_str());
-        if (addr == INADDR_NONE || net.destIp.empty())
-        {
-            errMsg = "Invalid client DestIP: " + net.destIp;
-            ReleaseWsa();
-            return 4;
-        }
+        errMsg = "Invalid DestIP (inet_addr): " + net.destIp;
+        ReleaseWsa();
+        return 3;
     }
 
     m_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (m_sock == INVALID_SOCKET)
     {
         char buf[64];
-        std::sprintf(buf, "socket(SOCK_DGRAM) failed (%d).", WSAGetLastError());
+        std::sprintf(buf, "socket() failed (%d).", WSAGetLastError());
         errMsg = buf;
         ReleaseWsa();
-        return 5;
+        return 4;
     }
 
-    BOOL reuse = TRUE;
-    setsockopt(m_sock, SOL_SOCKET, SO_REUSEADDR,
-               reinterpret_cast<const char*>(&reuse), sizeof(reuse));
-
-    sockaddr_in local;
-    memset(&local, 0, sizeof(local));
-    local.sin_family = AF_INET;
-    local.sin_addr.s_addr = htonl(INADDR_ANY);
-    local.sin_port = htons(net.localPort);
-    if (bind(m_sock, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0)
+    if (net.localPort != 0)
     {
-        char buf[96];
-        std::sprintf(buf, "bind(UDP server port %u) failed (%d).",
-                     static_cast<unsigned>(net.localPort), WSAGetLastError());
-        errMsg = buf;
-        closesocket(m_sock);
-        m_sock = INVALID_SOCKET;
-        ReleaseWsa();
-        return 6;
+        sockaddr_in local;
+        memset(&local, 0, sizeof(local));
+        local.sin_family = AF_INET;
+        local.sin_addr.s_addr = htonl(INADDR_ANY);
+        local.sin_port = htons(net.localPort);
+        if (bind(m_sock, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0)
+        {
+            char buf[64];
+            std::sprintf(buf, "bind(LocalPort=%u) failed (%d).",
+                         static_cast<unsigned>(net.localPort), WSAGetLastError());
+            errMsg = buf;
+            closesocket(m_sock);
+            m_sock = INVALID_SOCKET;
+            ReleaseWsa();
+            return 5;
+        }
     }
 
-    m_boundPort = net.localPort;
-    m_havePeer = false;
-    memset(&m_peer, 0, sizeof(m_peer));
-
-    if (net.clientAddrMode == ClientAddr_Configured)
-    {
-        m_peer.sin_family = AF_INET;
-        m_peer.sin_port = htons(net.destPort);
-        m_peer.sin_addr.s_addr = inet_addr(net.destIp.c_str());
-        m_havePeer = true;
-    }
-
-    m_cfg.network = net;
     errMsg.clear();
     return 0;
 }
@@ -190,148 +167,24 @@ void CUdpSender::Close()
         m_sock = INVALID_SOCKET;
         ReleaseWsa();
     }
-    m_havePeer = false;
-    m_boundPort = 0;
-}
-
-int CUdpSender::EnsurePeer(std::string& errMsg)
-{
-    if (m_havePeer)
-    {
-        errMsg.clear();
-        return 0;
-    }
-
-    if (m_cfg.network.clientAddrMode != ClientAddr_LearnFromRx)
-    {
-        errMsg = "No client address configured.";
-        return 1;
-    }
-
-    /* Wait for first datagram from the existing UDP client (learn peer). */
-    char scratch[2048];
-    const int kMaxWaitMs = 60000;
-    int waited = 0;
-    while (waited < kMaxWaitMs)
-    {
-        if (m_stopEvent && WaitForSingleObject(m_stopEvent, 0) == WAIT_OBJECT_0)
-        {
-            errMsg = "Stopped while waiting for client on bound server port.";
-            return 2;
-        }
-
-        fd_set fds;
-        FD_ZERO(&fds);
-        FD_SET(m_sock, &fds);
-        timeval tv;
-        tv.tv_sec = 0;
-        tv.tv_usec = 200000; /* 200 ms */
-        int sel = select(0, &fds, 0, 0, &tv);
-        waited += 200;
-        if (sel == 0)
-            continue;
-        if (sel < 0)
-        {
-            char buf[64];
-            std::sprintf(buf, "select() failed (%d).", WSAGetLastError());
-            errMsg = buf;
-            return 3;
-        }
-
-        sockaddr_in from;
-        int fromLen = sizeof(from);
-        int n = recvfrom(m_sock, scratch, sizeof(scratch), 0,
-                         reinterpret_cast<sockaddr*>(&from), &fromLen);
-        if (n == SOCKET_ERROR)
-        {
-            int e = WSAGetLastError();
-            if (e == WSAEWOULDBLOCK)
-                continue;
-            char buf[64];
-            std::sprintf(buf, "recvfrom failed (%d).", e);
-            errMsg = buf;
-            return 4;
-        }
-
-        m_peer = from;
-        m_havePeer = true;
-        if (m_notifyWnd)
-        {
-            SPacketSentInfo* info = new SPacketSentInfo();
-            info->bindPort = m_boundPort;
-            info->peerEndpoint = PeerEndpoint();
-            info->faultLabel = "LearnFromRx";
-            ::PostMessage(m_notifyWnd, WM_APP_CLIENT_LEARNED, 0, reinterpret_cast<LPARAM>(info));
-        }
-        errMsg.clear();
-        return 0;
-    }
-
-    errMsg = "Timed out waiting for UDP client (LearnFromRx). Is the client sending to this server port?";
-    return 5;
-}
-
-void CUdpSender::PreparePacket(CPacketBuilder& builder, const SPacketConfig& cfg,
-                               unsigned long serial, std::vector<BYTE>& packet,
-                               std::string& faultLabel, std::string& errMsg)
-{
-    errMsg.clear();
-    faultLabel = std::string(CPacketConfigLoader::PayloadFaultToString(cfg.network.payloadFault))
-                 + "+" + CPacketConfigLoader::CrcSelectToString(cfg.network.crcSelect);
-
-    if (builder.Build(cfg, serial, packet) != 0)
-    {
-        errMsg = builder.LastError().empty() ? "Packet build failed." : builder.LastError();
-        return;
-    }
-
-    /* Body / layout faults (not CRC — that is controlled by crcSelect). */
-    if (cfg.network.payloadFault != PayloadFault_Valid
-        && cfg.network.payloadFault != PayloadFault_BadCrc)
-    {
-        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, cfg.network.payloadFault);
-    }
-
-    /* CRC: Existing = keep GetCRC; Not matching = force wrong trailer. */
-    if (cfg.network.crcSelect == CrcSelect_NotMatching
-        || cfg.network.payloadFault == PayloadFault_BadCrc)
-    {
-        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, PayloadFault_BadCrc);
-    }
-    else if (cfg.network.payloadFault == PayloadFault_Valid)
-    {
-        unsigned int crcStart = 0;
-        unsigned int crcLen = 0;
-        if (cfg.network.crcCoverage == CrcCoverage_DataOnly)
-        {
-            crcStart = cfg.appDataOffset;
-            crcLen = cfg.appDataSize;
-        }
-        else
-        {
-            crcStart = 0;
-            crcLen = cfg.crcOffset;
-        }
-        if (!CCrc16::ValidatePacket(&packet[0], packet.size(), crcStart, crcLen, cfg.crcOffset,
-                                    cfg.network.byteOrder == ByteOrder_Big))
-        {
-            errMsg = "CRC validation failed for Existing CRC + Valid payload.";
-            return;
-        }
-    }
-    errMsg.clear();
 }
 
 int CUdpSender::SendBuffer(const std::vector<BYTE>& buf, std::string& errMsg)
 {
     if (m_sock == INVALID_SOCKET)
     {
-        errMsg = "Socket is not open (server not bound).";
+        errMsg = "Socket is not open.";
         return 1;
     }
-    if (!m_havePeer)
+
+    sockaddr_in dest;
+    memset(&dest, 0, sizeof(dest));
+    dest.sin_family = AF_INET;
+    dest.sin_port = htons(m_cfg.network.destPort);
+    dest.sin_addr.s_addr = inet_addr(m_cfg.network.destIp.c_str());
+    if (dest.sin_addr.s_addr == INADDR_NONE)
     {
-        errMsg = "No client peer for sendto().";
+        errMsg = "Invalid DestIP at send time.";
         return 2;
     }
 
@@ -339,12 +192,12 @@ int CUdpSender::SendBuffer(const std::vector<BYTE>& buf, std::string& errMsg)
                    reinterpret_cast<const char*>(buf.empty() ? 0 : &buf[0]),
                    static_cast<int>(buf.size()),
                    0,
-                   reinterpret_cast<sockaddr*>(&m_peer),
-                   sizeof(m_peer));
+                   reinterpret_cast<sockaddr*>(&dest),
+                   sizeof(dest));
     if (n == SOCKET_ERROR)
     {
         char bufErr[80];
-        std::sprintf(bufErr, "sendto(client) failed, WSAGetLastError=%d", WSAGetLastError());
+        std::sprintf(bufErr, "sendto failed, WSAGetLastError=%d", WSAGetLastError());
         errMsg = bufErr;
         return 3;
     }
@@ -352,7 +205,7 @@ int CUdpSender::SendBuffer(const std::vector<BYTE>& buf, std::string& errMsg)
     return 0;
 }
 
-void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial, const std::string& faultLabel)
+void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial, const std::string& payloadLabel)
 {
     if (!m_notifyWnd)
         return;
@@ -360,10 +213,34 @@ void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial, co
     info->sentCount = m_sentCount;
     info->serial = serial;
     info->bytes = buf;
-    info->faultLabel = faultLabel;
-    info->peerEndpoint = PeerEndpoint();
-    info->bindPort = m_boundPort;
+    info->payloadLabel = payloadLabel;
     ::PostMessage(m_notifyWnd, WM_APP_PACKET_SENT, 0, reinterpret_cast<LPARAM>(info));
+}
+
+int CUdpSender::PreparePacket(CPacketBuilder& builder, const SPacketConfig& cfg,
+                              unsigned long serial, std::vector<BYTE>& packet,
+                              std::string& payloadLabel, std::string& errMsg)
+{
+    payloadLabel = CPacketConfigLoader::PayloadFaultToString(cfg.network.payloadFault);
+    if (builder.Build(cfg, serial, packet) != 0)
+    {
+        errMsg = builder.LastError();
+        if (errMsg.empty())
+            errMsg = "Packet build failed.";
+        return 2;
+    }
+
+    if (cfg.network.payloadFault == PayloadFault_Valid)
+    {
+        if (!ValidateOutgoingCrc(cfg, packet, errMsg))
+            return 4;
+    }
+    else
+    {
+        CPacketConfigLoader::ApplyPayloadFault(packet, cfg, cfg.network.payloadFault);
+    }
+    errMsg.clear();
+    return 0;
 }
 
 void CUdpSender::PostError(const std::string& err)
@@ -374,8 +251,6 @@ void CUdpSender::PostError(const std::string& err)
     info->sentCount = m_sentCount;
     info->serial = m_serial;
     info->error = err;
-    info->peerEndpoint = PeerEndpoint();
-    info->bindPort = m_boundPort;
     ::PostMessage(m_notifyWnd, WM_APP_SEND_ERROR, 0, reinterpret_cast<LPARAM>(info));
 }
 
@@ -391,21 +266,18 @@ int CUdpSender::SendOne(const SPacketConfig& cfg, CPacketBuilder& builder,
             return 1;
     }
 
-    if (EnsurePeer(errMsg) != 0)
-        return 5;
-
     std::vector<BYTE> packet;
-    std::string faultLabel;
-    PreparePacket(builder, cfg, serial, packet, faultLabel, errMsg);
-    if (!errMsg.empty())
-        return 2;
+    std::string payloadLabel;
+    int prep = PreparePacket(builder, cfg, serial, packet, payloadLabel, errMsg);
+    if (prep != 0)
+        return prep;
 
     if (SendBuffer(packet, errMsg) != 0)
         return 3;
 
     ++m_sentCount;
     m_serial = serial;
-    PostSent(packet, serial, faultLabel);
+    PostSent(packet, serial, payloadLabel);
     return 0;
 }
 
@@ -413,11 +285,11 @@ int CUdpSender::Start(const SPacketConfig& cfg, HWND notifyWnd, std::string& err
 {
     if (m_running)
     {
-        errMsg = "Already running.";
+        errMsg = "Sender is already running.";
         return 1;
     }
 
-    Stop();
+    Stop(); /* clear previous thread handle if any */
 
     m_cfg = cfg;
     m_notifyWnd = notifyWnd;
@@ -451,9 +323,10 @@ void CUdpSender::Stop()
 
     if (m_thread)
     {
+        /* Wait a bit longer than one interval */
         DWORD waitMs = m_cfg.network.intervalMs + 2000;
-        if (waitMs < 5000)
-            waitMs = 5000;
+        if (waitMs < 3000)
+            waitMs = 3000;
         WaitForSingleObject(m_thread, waitMs);
         CloseHandle(m_thread);
         m_thread = 0;
@@ -472,39 +345,33 @@ unsigned __stdcall CUdpSender::ThreadProc(void* arg)
 void CUdpSender::ThreadMain()
 {
     const unsigned int interval = (m_cfg.network.intervalMs == 0) ? 1 : m_cfg.network.intervalMs;
-    const unsigned int limit = m_cfg.network.packetCount;
-
-    std::string err;
-    if (EnsurePeer(err) != 0)
-    {
-        PostError(err);
-        m_running = 0;
-        if (m_notifyWnd)
-            ::PostMessage(m_notifyWnd, WM_APP_THREAD_DONE, 0, 0);
-        return;
-    }
+    const unsigned int limit = m_cfg.network.packetCount; /* 0 = infinite */
 
     while (m_running)
     {
+        /* Send first, then wait IntervalMs (or stop). Stop returns within one interval. */
         std::vector<BYTE> packet;
         unsigned long serial = m_serial;
-        std::string faultLabel;
-        PreparePacket(m_builder, m_cfg, serial, packet, faultLabel, err);
-        if (!err.empty())
+        std::string err;
+        std::string payloadLabel;
+        if (PreparePacket(m_builder, m_cfg, serial, packet, payloadLabel, err) != 0)
         {
-            PostError(err);
-        }
-        else if (SendBuffer(packet, err) != 0)
-        {
-            PostError(err);
+            PostError(err.empty() ? "Build failed." : err);
         }
         else
         {
-            EnterCriticalSection(&m_cs);
-            ++m_sentCount;
-            m_serial = static_cast<unsigned long>(static_cast<unsigned int>(serial + 1u));
-            LeaveCriticalSection(&m_cs);
-            PostSent(packet, serial, faultLabel);
+            if (SendBuffer(packet, err) != 0)
+            {
+                PostError(err);
+            }
+            else
+            {
+                EnterCriticalSection(&m_cs);
+                ++m_sentCount;
+                m_serial = static_cast<unsigned long>(static_cast<unsigned int>(serial + 1u));
+                LeaveCriticalSection(&m_cs);
+                PostSent(packet, serial, payloadLabel);
+            }
         }
 
         if (limit != 0 && m_sentCount >= limit)
@@ -512,7 +379,7 @@ void CUdpSender::ThreadMain()
 
         DWORD wr = WaitForSingleObject(m_stopEvent, interval);
         if (wr == WAIT_OBJECT_0)
-            break;
+            break; /* stop requested */
     }
 
     m_running = 0;
@@ -529,12 +396,10 @@ CUdpSender::CUdpSender()
     , m_running(0)
     , m_sentCount(0)
     , m_serial(0)
-    , m_boundPort(0)
 {
 }
 
 CUdpSender::~CUdpSender() {}
-std::string CUdpSender::PeerEndpoint() const { return std::string(); }
 int CUdpSender::EnsureWsa(std::string& errMsg) { errMsg = "Winsock only on Windows."; return 1; }
 void CUdpSender::ReleaseWsa() {}
 int CUdpSender::Open(const SNetworkConfig&, std::string& errMsg) { errMsg = "Winsock only on Windows."; return 1; }
