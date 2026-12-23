@@ -111,7 +111,6 @@ private:
     HWND m_notifyWnd;
     volatile long m_running;
     unsigned long m_sentCount;
-    unsigned long m_attemptCount;
     unsigned long m_serial;
     static long s_wsaUsers;
 

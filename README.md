@@ -35,7 +35,8 @@ cmake --build build
 4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
 5. **Payload** dropdown: `Valid` (default), `BadCRC`, `Truncated`, `WrongDataLength`, `Garbage`
 6. **Send One** or **Start** / **Stop**
-7. `Valid` is transmitted to SCIXL K5D. Any other payload is built and shown in the hex dump, then withheld from the wire so SCIXL stays in the Cyan (no-communication) state. SCIXL marks the EI link up when a UDP datagram arrives, even if CRC later fails, so invalid packets must not be sent.
+
+Every Payload choice is transmitted on the wire. `Valid` sends a correct packet. `BadCRC`, `Truncated`, `WrongDataLength`, and `Garbage` send the matching corrupted packet.
 
 Receive with Wireshark or:
 

@@ -51,7 +51,6 @@ CUdpSender::CUdpSender()
     , m_notifyWnd(0)
     , m_running(0)
     , m_sentCount(0)
-    , m_attemptCount(0)
     , m_serial(0)
 {
     InitializeCriticalSection(&m_cs);
@@ -275,17 +274,12 @@ int CUdpSender::SendOne(const SPacketConfig& cfg, CPacketBuilder& builder,
     if (prep != 0)
         return prep;
 
-    const bool transmit = CPacketConfigLoader::PayloadShouldTransmit(cfg.network.payloadFault);
-    if (transmit)
-    {
-        if (SendBuffer(packet, errMsg) != 0)
-            return 3;
-        ++m_sentCount;
-    }
+    if (SendBuffer(packet, errMsg) != 0)
+        return 3;
 
-    ++m_attemptCount;
+    ++m_sentCount;
     m_serial = serial;
-    PostSent(packet, serial, payloadLabel, transmit);
+    PostSent(packet, serial, payloadLabel, true);
     return 0;
 }
 
@@ -310,7 +304,6 @@ int CUdpSender::Start(const SPacketConfig& cfg, HWND notifyWnd, std::string& err
     }
 
     ResetEvent(m_stopEvent);
-    m_attemptCount = 0;
     m_running = 1;
 
     unsigned tid = 0;
@@ -369,24 +362,21 @@ void CUdpSender::ThreadMain()
         }
         else
         {
-            const bool transmit = CPacketConfigLoader::PayloadShouldTransmit(m_cfg.network.payloadFault);
-            if (transmit && SendBuffer(packet, err) != 0)
+            if (SendBuffer(packet, err) != 0)
             {
                 PostError(err);
             }
             else
             {
                 EnterCriticalSection(&m_cs);
-                if (transmit)
-                    ++m_sentCount;
-                ++m_attemptCount;
+                ++m_sentCount;
                 m_serial = static_cast<unsigned long>(static_cast<unsigned int>(serial + 1u));
                 LeaveCriticalSection(&m_cs);
-                PostSent(packet, serial, payloadLabel, transmit);
+                PostSent(packet, serial, payloadLabel, true);
             }
         }
 
-        if (limit != 0 && m_attemptCount >= limit)
+        if (limit != 0 && m_sentCount >= limit)
             break;
 
         DWORD wr = WaitForSingleObject(m_stopEvent, interval);
@@ -407,7 +397,6 @@ CUdpSender::CUdpSender()
     : m_notifyWnd(0)
     , m_running(0)
     , m_sentCount(0)
-    , m_attemptCount(0)
     , m_serial(0)
 {
 }

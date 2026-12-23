@@ -261,12 +261,6 @@ public:
     static void ApplyPayloadFault(std::vector<unsigned char>& packet,
                                   const SPacketConfig& cfg,
                                   EPayloadFault fault);
-
-    /**
-     * SCIXL K5D marks the EI link up when any UDP datagram longer than 2 bytes
-     * arrives, even if CRC later fails. Only Valid payloads are transmitted.
-     */
-    static bool PayloadShouldTransmit(EPayloadFault fault);
 };
 
 #endif /* UDPPACKETSIM_PACKETCONFIG_H */

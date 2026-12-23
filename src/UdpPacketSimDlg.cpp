@@ -167,7 +167,7 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     else
         AppendLog(_T("CRC self-test FAILED."));
 
-    AppendLog(_T("Payload: Valid (default) is sent to SCIXL K5D. BadCRC, Truncated, WrongDataLength, and Garbage are not sent so SCIXL stays Cyan."));
+    AppendLog(_T("Payload: Valid (default), BadCRC, Truncated, WrongDataLength, or Garbage. Every selected payload is sent on the wire."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
@@ -529,10 +529,7 @@ void CUdpPacketSimDlg::OnBnClickedStart()
     }
 
     SetRunningUi(true);
-    if (CPacketConfigLoader::PayloadShouldTransmit(m_config.network.payloadFault))
-        AppendLog(_T("Sending started. Valid payload will be transmitted to SCIXL K5D."));
-    else
-        AppendLog(_T("Invalid payload selected. Packets will be built for the hex dump and not transmitted, so SCIXL K5D stays Cyan."));
+    AppendLog(_T("Sending started."));
 }
 
 void CUdpPacketSimDlg::OnBnClickedStop()
@@ -577,22 +574,11 @@ LRESULT CUdpPacketSimDlg::OnPacketSent(WPARAM, LPARAM lParam)
     UpdateStatusBar(info->sentCount, info->serial, _T(""));
 
     CString line;
-    if (info->transmitted)
-    {
-        line.Format(_T("Sent #%lu serial=%lu len=%u payload=%s"),
-                    info->sentCount, info->serial, static_cast<unsigned>(info->bytes.size()),
-                    Utf8ToCString(info->payloadLabel.empty()
-                                      ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
-                                      : info->payloadLabel).GetString());
-    }
-    else
-    {
-        line.Format(_T("Not sent serial=%lu len=%u payload=%s (SCIXL K5D stays Cyan)"),
-                    info->serial, static_cast<unsigned>(info->bytes.size()),
-                    Utf8ToCString(info->payloadLabel.empty()
-                                      ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
-                                      : info->payloadLabel).GetString());
-    }
+    line.Format(_T("Sent #%lu serial=%lu len=%u payload=%s"),
+                info->sentCount, info->serial, static_cast<unsigned>(info->bytes.size()),
+                Utf8ToCString(info->payloadLabel.empty()
+                                  ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
+                                  : info->payloadLabel).GetString());
     AppendLog(line);
 
     delete info;
