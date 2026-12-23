@@ -46,11 +46,8 @@ enum EDataLengthMeaning
  */
 enum EPayloadFault
 {
-    PayloadFault_Valid           = 0, /**< Correct layout + CRC */
-    PayloadFault_BadCrc          = 1, /**< Send 1 byte so SCIXL ignores the datagram */
-    PayloadFault_Truncated       = 2, /**< Send 1 byte so SCIXL ignores the datagram */
-    PayloadFault_WrongDataLength = 3, /**< Send 1 byte so SCIXL ignores the datagram */
-    PayloadFault_Garbage         = 4  /**< Send 1 byte so SCIXL ignores the datagram */
+    PayloadFault_Valid   = 0, /**< Correct layout + CRC */
+    PayloadFault_Invalid = 1  /**< Send 1 byte so SCIXL ignores the datagram */
 };
 
 /** Field fill mode from PacketConfig / DataMap sheets. */
@@ -107,10 +104,10 @@ struct SNetworkConfig
 
     SNetworkConfig()
         : destIp("127.0.0.1")
-        , destPort(9000)
-        , localPort(0)
+        , destPort(61440)
+        , localPort(20)
         , intervalMs(100)
-        , packetCount(0)
+        , packetCount(100)
         , packetType(PacketType_Control)
         , byteOrder(ByteOrder_Big)
         , crcMode(CrcMode_UDP)

@@ -33,15 +33,15 @@ cmake --build build
 2. **Browse…** to `config/PacketConfig.xlsx` (or any of the `PacketConfig_*.csv` files)
 3. **Load** / **Reload**
 4. Adjust Dest IP / Port / Interval / Count / PacketType / Byte order if needed (UI overrides the sheet for the run). CRC always uses the fixed UDP `GetCRC` tables.
-5. **Payload** dropdown: `Valid` (default), `BadCRC`, `Truncated`, `WrongDataLength`, `Garbage`
+5. **Payload** dropdown: `Valid Data` (default) or `Invalid`
 6. **Send One** or **Start** / **Stop**
 
-Every Payload choice is transmitted on the wire. `Valid` sends a correct full packet. `BadCRC`, `Truncated`, `WrongDataLength`, and `Garbage` each send a 1-byte UDP datagram. SCIXL K5D ignores a received datagram of 2 bytes or fewer, so those sends stay on the wire and the display remains Cyan.
+Defaults are Port `61440`, Local `20`, Interval ms `100`, Count `100`. `Valid Data` sends a correct full packet. `Invalid` sends a 1-byte UDP datagram. SCIXL K5D ignores a received datagram of 2 bytes or fewer, so Invalid stays on the wire and the display remains Cyan.
 
 Receive with Wireshark or:
 
 ```bash
-python3 tools/udp_listener.py --port 9000
+python3 tools/udp_listener.py --port 61440
 ```
 
 ## Packet layout
@@ -56,7 +56,7 @@ Default sample config builds **270** bytes (`12 + 256 + 2`). Header field offset
 
 ## Excel sheets
 
-- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode (ignored; fixed UDP GetCRC), CrcCoverage, DataLengthMeaning, RandomSeed, PayloadFault (optional: Valid default, BadCRC, Truncated, WrongDataLength, Garbage)
+- **Network** — Parameter/Value: DestIP, DestPort, LocalPort, IntervalMs, PacketCount, PacketType, ByteOrder, CrcMode (ignored; fixed UDP GetCRC), CrcCoverage, DataLengthMeaning, RandomSeed, PayloadFault (optional: Valid Data default, or Invalid)
 - **PacketConfig** — Seq, Field, Section, Size(Bytes), Mode, Value, Min, Max, Note
 - **DataMap** — Name, Offset, Length, Mode, Min, Max, FixedValue, Note (offset relative to AppData)
 

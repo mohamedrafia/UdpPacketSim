@@ -174,28 +174,16 @@ const char* CPacketConfigLoader::FieldIdToString(EFieldId id)
 
 const char* CPacketConfigLoader::PayloadFaultToString(EPayloadFault f)
 {
-    switch (f)
-    {
-    case PayloadFault_BadCrc: return "BadCRC";
-    case PayloadFault_Truncated: return "Truncated";
-    case PayloadFault_WrongDataLength: return "WrongDataLength";
-    case PayloadFault_Garbage: return "Garbage";
-    case PayloadFault_Valid:
-    default: return "Valid";
-    }
+    if (f == PayloadFault_Invalid)
+        return "Invalid";
+    return "Valid Data";
 }
 
 EPayloadFault CPacketConfigLoader::ParsePayloadFault(const std::string& name)
 {
     std::string n = ToLower(Trim(name));
-    if (n.find("bad") != std::string::npos && n.find("crc") != std::string::npos)
-        return PayloadFault_BadCrc;
-    if (n.find("trunc") != std::string::npos)
-        return PayloadFault_Truncated;
-    if (n.find("length") != std::string::npos || n.find("datalen") != std::string::npos)
-        return PayloadFault_WrongDataLength;
-    if (n.find("garbage") != std::string::npos)
-        return PayloadFault_Garbage;
+    if (n.find("invalid") != std::string::npos)
+        return PayloadFault_Invalid;
     return PayloadFault_Valid;
 }
 
@@ -203,73 +191,13 @@ void CPacketConfigLoader::ApplyPayloadFault(std::vector<unsigned char>& packet,
                                             const SPacketConfig& cfg,
                                             EPayloadFault fault)
 {
-    if (packet.empty() || fault == PayloadFault_Valid)
+    (void)cfg;
+    if (fault == PayloadFault_Valid)
         return;
-
-    std::size_t i;
-    switch (fault)
-    {
-    case PayloadFault_BadCrc:
-        if (cfg.crcOffset + 1 < packet.size())
-        {
-            packet[cfg.crcOffset] = static_cast<unsigned char>(packet[cfg.crcOffset] ^ 0xFFu);
-            packet[cfg.crcOffset + 1] = static_cast<unsigned char>(packet[cfg.crcOffset + 1] ^ 0xFFu);
-        }
-        break;
-    case PayloadFault_Truncated:
-        if (packet.size() > 4)
-            packet.resize(packet.size() / 2);
-        else if (packet.size() > 1)
-            packet.resize(1);
-        break;
-    case PayloadFault_WrongDataLength:
-        {
-            unsigned int off = 0;
-            unsigned int sizeBytes = 2;
-            for (i = 0; i < cfg.fields.size(); ++i)
-            {
-                if (cfg.fields[i].fieldId == FieldId_DataLength)
-                {
-                    off = cfg.fields[i].offsetInPacket;
-                    sizeBytes = cfg.fields[i].sizeBytes;
-                    break;
-                }
-            }
-            if (sizeBytes >= 2 && off + 1 < packet.size())
-            {
-                packet[off] = 0xFF;
-                packet[off + 1] = 0xFF;
-                /* Keep CRC consistent with the corrupted header so the fault is the length. */
-                if (cfg.network.crcCoverage != CrcCoverage_DataOnly
-                    && cfg.crcOffset + 1 < packet.size())
-                {
-                    unsigned short crc = CCrc16::Compute(&packet[0], cfg.crcOffset);
-                    if (cfg.network.byteOrder == ByteOrder_Big)
-                    {
-                        packet[cfg.crcOffset] = static_cast<unsigned char>((crc >> 8) & 0xFF);
-                        packet[cfg.crcOffset + 1] = static_cast<unsigned char>(crc & 0xFF);
-                    }
-                    else
-                    {
-                        packet[cfg.crcOffset] = static_cast<unsigned char>(crc & 0xFF);
-                        packet[cfg.crcOffset + 1] = static_cast<unsigned char>((crc >> 8) & 0xFF);
-                    }
-                }
-            }
-        }
-        break;
-    case PayloadFault_Garbage:
-        for (i = 0; i < packet.size(); ++i)
-            packet[i] = static_cast<unsigned char>((i * 37u + 0x5Au) & 0xFFu);
-        break;
-    default:
-        break;
-    }
 
     /*
      * SCIXL K5D ReceiveUDPData ignores recvfrom results of 2 bytes or fewer.
-     * A datagram shorter than 2 bytes is sent on the wire and does not mark
-     * the EI link up, so the display stays Cyan.
+     * Invalid sends 1 byte on the wire so the display stays Cyan.
      */
     if (packet.empty())
         packet.push_back(0x00);

@@ -127,17 +127,14 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     m_comboByteOrder.AddString(_T("Little"));
     m_comboByteOrder.SetCurSel(0);
 
-    m_comboPayloadFault.AddString(_T("Valid"));
-    m_comboPayloadFault.AddString(_T("BadCRC"));
-    m_comboPayloadFault.AddString(_T("Truncated"));
-    m_comboPayloadFault.AddString(_T("WrongDataLength"));
-    m_comboPayloadFault.AddString(_T("Garbage"));
-    m_comboPayloadFault.SetCurSel(0); /* Valid is default */
+    m_comboPayloadFault.AddString(_T("Valid Data"));
+    m_comboPayloadFault.AddString(_T("Invalid"));
+    m_comboPayloadFault.SetCurSel(0); /* Valid Data is default */
 
-    m_editPort.SetWindowText(_T("9000"));
-    m_editLocalPort.SetWindowText(_T("0"));
+    m_editPort.SetWindowText(_T("61440"));
+    m_editLocalPort.SetWindowText(_T("20"));
     m_editInterval.SetWindowText(_T("100"));
-    m_editCount.SetWindowText(_T("10"));
+    m_editCount.SetWindowText(_T("100"));
     m_ipDest.SetAddress(127, 0, 0, 1);
 
     m_editHex.SetWindowText(_T(""));
@@ -167,7 +164,7 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     else
         AppendLog(_T("CRC self-test FAILED."));
 
-    AppendLog(_T("Payload: Valid sends a full packet. BadCRC, Truncated, WrongDataLength, and Garbage send 1 byte so SCIXL stays Cyan."));
+    AppendLog(_T("Payload: Valid Data sends a full packet. Invalid sends 1 byte so SCIXL stays Cyan."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
@@ -326,7 +323,7 @@ void CUdpPacketSimDlg::ApplyUiOverridesToConfig()
     sel = m_comboPayloadFault.GetCurSel();
     if (sel < 0)
         sel = 0;
-    m_config.network.payloadFault = static_cast<EPayloadFault>(sel);
+    m_config.network.payloadFault = (sel == 1) ? PayloadFault_Invalid : PayloadFault_Valid;
     m_config.network.crcMode = CrcMode_UDP;
 }
 
@@ -344,9 +341,6 @@ void CUdpPacketSimDlg::ShowHexDump(const std::vector<BYTE>& bytes)
         }
         oss << ' ' << std::setw(2) << static_cast<unsigned>(bytes[i]);
     }
-    if (!bytes.empty())
-        oss << "\r\n";
-    oss << "len=" << std::dec << bytes.size() << " bytes";
     m_editHex.SetWindowText(Utf8ToCString(oss.str()));
 }
 
@@ -574,8 +568,8 @@ LRESULT CUdpPacketSimDlg::OnPacketSent(WPARAM, LPARAM lParam)
     UpdateStatusBar(info->sentCount, info->serial, _T(""));
 
     CString line;
-    line.Format(_T("Sent #%lu serial=%lu len=%u payload=%s"),
-                info->sentCount, info->serial, static_cast<unsigned>(info->bytes.size()),
+    line.Format(_T("Sent #%lu serial=%lu payload=%s"),
+                info->sentCount, info->serial,
                 Utf8ToCString(info->payloadLabel.empty()
                                   ? CPacketConfigLoader::PayloadFaultToString(m_config.network.payloadFault)
                                   : info->payloadLabel).GetString());

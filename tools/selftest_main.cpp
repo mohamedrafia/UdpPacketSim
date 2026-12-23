@@ -68,12 +68,12 @@ int main(int argc, char** argv)
     Expect(offDataLen == 0 && offDest == 2 && offSerial == 3 && offSrc == 7 && offRes == 8,
            "Header offsets 0,2,3,7,8");
     Expect(cfg.network.payloadFault == PayloadFault_Valid, "Default PayloadFault is Valid");
-    Expect(CPacketConfigLoader::ParsePayloadFault("Valid") == PayloadFault_Valid, "Parse Valid");
-    Expect(CPacketConfigLoader::ParsePayloadFault("BadCRC") == PayloadFault_BadCrc, "Parse BadCRC");
-    Expect(CPacketConfigLoader::ParsePayloadFault("Truncated") == PayloadFault_Truncated, "Parse Truncated");
-    Expect(CPacketConfigLoader::ParsePayloadFault("WrongDataLength") == PayloadFault_WrongDataLength,
-           "Parse WrongDataLength");
-    Expect(CPacketConfigLoader::ParsePayloadFault("Garbage") == PayloadFault_Garbage, "Parse Garbage");
+    Expect(cfg.network.destPort == 61440, "Default DestPort is 61440");
+    Expect(cfg.network.localPort == 20, "Default LocalPort is 20");
+    Expect(cfg.network.intervalMs == 100, "Default IntervalMs is 100");
+    Expect(cfg.network.packetCount == 100, "Default PacketCount is 100");
+    Expect(CPacketConfigLoader::ParsePayloadFault("Valid Data") == PayloadFault_Valid, "Parse Valid Data");
+    Expect(CPacketConfigLoader::ParsePayloadFault("Invalid") == PayloadFault_Invalid, "Parse Invalid");
 
     CPacketBuilder builder(cfg);
     std::vector<BYTE> pkt1;
@@ -97,21 +97,9 @@ int main(int argc, char** argv)
         Expect(validCopy.size() == pkt1.size() && validCopy[0] == pkt1[0] && validCopy[cfg.crcOffset] == pkt1[cfg.crcOffset],
                "Valid payload leaves packet unchanged");
 
-        std::vector<BYTE> badCrc = pkt1;
-        CPacketConfigLoader::ApplyPayloadFault(badCrc, cfg, PayloadFault_BadCrc);
-        Expect(badCrc.size() == 1, "BadCRC payload is 1 byte on the wire");
-
-        std::vector<BYTE> trunc = pkt1;
-        CPacketConfigLoader::ApplyPayloadFault(trunc, cfg, PayloadFault_Truncated);
-        Expect(trunc.size() == 1, "Truncated payload is 1 byte on the wire");
-
-        std::vector<BYTE> wrongLen = pkt1;
-        CPacketConfigLoader::ApplyPayloadFault(wrongLen, cfg, PayloadFault_WrongDataLength);
-        Expect(wrongLen.size() == 1, "WrongDataLength payload is 1 byte on the wire");
-
-        std::vector<BYTE> garbage = pkt1;
-        CPacketConfigLoader::ApplyPayloadFault(garbage, cfg, PayloadFault_Garbage);
-        Expect(garbage.size() == 1, "Garbage payload is 1 byte on the wire");
+        std::vector<BYTE> invalid = pkt1;
+        CPacketConfigLoader::ApplyPayloadFault(invalid, cfg, PayloadFault_Invalid);
+        Expect(invalid.size() == 1, "Invalid payload is 1 byte on the wire");
     }
 
     std::vector<BYTE> pkt2;
