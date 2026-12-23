@@ -47,10 +47,10 @@ enum EDataLengthMeaning
 enum EPayloadFault
 {
     PayloadFault_Valid           = 0, /**< Correct layout + CRC */
-    PayloadFault_BadCrc          = 1, /**< Flip CRC bytes after build */
-    PayloadFault_Truncated       = 2, /**< Send only part of the packet */
-    PayloadFault_WrongDataLength = 3, /**< Corrupt DataLength field */
-    PayloadFault_Garbage         = 4  /**< Replace body with patterned bytes */
+    PayloadFault_BadCrc          = 1, /**< Send 1 byte so SCIXL ignores the datagram */
+    PayloadFault_Truncated       = 2, /**< Send 1 byte so SCIXL ignores the datagram */
+    PayloadFault_WrongDataLength = 3, /**< Send 1 byte so SCIXL ignores the datagram */
+    PayloadFault_Garbage         = 4  /**< Send 1 byte so SCIXL ignores the datagram */
 };
 
 /** Field fill mode from PacketConfig / DataMap sheets. */

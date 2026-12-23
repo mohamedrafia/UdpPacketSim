@@ -265,6 +265,16 @@ void CPacketConfigLoader::ApplyPayloadFault(std::vector<unsigned char>& packet,
     default:
         break;
     }
+
+    /*
+     * SCIXL K5D ReceiveUDPData ignores recvfrom results of 2 bytes or fewer.
+     * A datagram shorter than 2 bytes is sent on the wire and does not mark
+     * the EI link up, so the display stays Cyan.
+     */
+    if (packet.empty())
+        packet.push_back(0x00);
+    else
+        packet.resize(1);
 }
 
 namespace

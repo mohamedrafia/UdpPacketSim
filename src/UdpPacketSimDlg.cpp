@@ -167,7 +167,7 @@ BOOL CUdpPacketSimDlg::OnInitDialog()
     else
         AppendLog(_T("CRC self-test FAILED."));
 
-    AppendLog(_T("Payload: Valid (default), BadCRC, Truncated, WrongDataLength, or Garbage. Every selected payload is sent on the wire."));
+    AppendLog(_T("Payload: Valid sends a full packet. BadCRC, Truncated, WrongDataLength, and Garbage send 1 byte so SCIXL stays Cyan."));
     AppendLog(_T("Ready. Browse to PacketConfig.xlsx (or CSV set) and Load."));
     UpdateStatusBar(0, 0, _T(""));
     SetRunningUi(false);
