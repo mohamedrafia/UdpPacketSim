@@ -185,6 +185,11 @@ const char* CPacketConfigLoader::PayloadFaultToString(EPayloadFault f)
     }
 }
 
+bool CPacketConfigLoader::PayloadShouldTransmit(EPayloadFault fault)
+{
+    return fault == PayloadFault_Valid;
+}
+
 EPayloadFault CPacketConfigLoader::ParsePayloadFault(const std::string& name)
 {
     std::string n = ToLower(Trim(name));

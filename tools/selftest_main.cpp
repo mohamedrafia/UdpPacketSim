@@ -68,6 +68,11 @@ int main(int argc, char** argv)
     Expect(offDataLen == 0 && offDest == 2 && offSerial == 3 && offSrc == 7 && offRes == 8,
            "Header offsets 0,2,3,7,8");
     Expect(cfg.network.payloadFault == PayloadFault_Valid, "Default PayloadFault is Valid");
+    Expect(CPacketConfigLoader::PayloadShouldTransmit(PayloadFault_Valid), "Valid payload is transmitted");
+    Expect(!CPacketConfigLoader::PayloadShouldTransmit(PayloadFault_BadCrc), "BadCRC payload is not transmitted");
+    Expect(!CPacketConfigLoader::PayloadShouldTransmit(PayloadFault_Truncated), "Truncated payload is not transmitted");
+    Expect(!CPacketConfigLoader::PayloadShouldTransmit(PayloadFault_WrongDataLength), "WrongDataLength payload is not transmitted");
+    Expect(!CPacketConfigLoader::PayloadShouldTransmit(PayloadFault_Garbage), "Garbage payload is not transmitted");
     Expect(CPacketConfigLoader::ParsePayloadFault("Valid") == PayloadFault_Valid, "Parse Valid");
     Expect(CPacketConfigLoader::ParsePayloadFault("BadCRC") == PayloadFault_BadCrc, "Parse BadCRC");
     Expect(CPacketConfigLoader::ParsePayloadFault("Truncated") == PayloadFault_Truncated, "Parse Truncated");

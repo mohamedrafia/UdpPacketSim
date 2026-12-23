@@ -51,6 +51,7 @@ CUdpSender::CUdpSender()
     , m_notifyWnd(0)
     , m_running(0)
     , m_sentCount(0)
+    , m_attemptCount(0)
     , m_serial(0)
 {
     InitializeCriticalSection(&m_cs);
@@ -205,7 +206,8 @@ int CUdpSender::SendBuffer(const std::vector<BYTE>& buf, std::string& errMsg)
     return 0;
 }
 
-void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial, const std::string& payloadLabel)
+void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial,
+                          const std::string& payloadLabel, bool transmitted)
 {
     if (!m_notifyWnd)
         return;
@@ -214,6 +216,7 @@ void CUdpSender::PostSent(const std::vector<BYTE>& buf, unsigned long serial, co
     info->serial = serial;
     info->bytes = buf;
     info->payloadLabel = payloadLabel;
+    info->transmitted = transmitted;
     ::PostMessage(m_notifyWnd, WM_APP_PACKET_SENT, 0, reinterpret_cast<LPARAM>(info));
 }
 
@@ -272,12 +275,17 @@ int CUdpSender::SendOne(const SPacketConfig& cfg, CPacketBuilder& builder,
     if (prep != 0)
         return prep;
 
-    if (SendBuffer(packet, errMsg) != 0)
-        return 3;
+    const bool transmit = CPacketConfigLoader::PayloadShouldTransmit(cfg.network.payloadFault);
+    if (transmit)
+    {
+        if (SendBuffer(packet, errMsg) != 0)
+            return 3;
+        ++m_sentCount;
+    }
 
-    ++m_sentCount;
+    ++m_attemptCount;
     m_serial = serial;
-    PostSent(packet, serial, payloadLabel);
+    PostSent(packet, serial, payloadLabel, transmit);
     return 0;
 }
 
@@ -302,6 +310,7 @@ int CUdpSender::Start(const SPacketConfig& cfg, HWND notifyWnd, std::string& err
     }
 
     ResetEvent(m_stopEvent);
+    m_attemptCount = 0;
     m_running = 1;
 
     unsigned tid = 0;
@@ -360,21 +369,24 @@ void CUdpSender::ThreadMain()
         }
         else
         {
-            if (SendBuffer(packet, err) != 0)
+            const bool transmit = CPacketConfigLoader::PayloadShouldTransmit(m_cfg.network.payloadFault);
+            if (transmit && SendBuffer(packet, err) != 0)
             {
                 PostError(err);
             }
             else
             {
                 EnterCriticalSection(&m_cs);
-                ++m_sentCount;
+                if (transmit)
+                    ++m_sentCount;
+                ++m_attemptCount;
                 m_serial = static_cast<unsigned long>(static_cast<unsigned int>(serial + 1u));
                 LeaveCriticalSection(&m_cs);
-                PostSent(packet, serial, payloadLabel);
+                PostSent(packet, serial, payloadLabel, transmit);
             }
         }
 
-        if (limit != 0 && m_sentCount >= limit)
+        if (limit != 0 && m_attemptCount >= limit)
             break;
 
         DWORD wr = WaitForSingleObject(m_stopEvent, interval);
@@ -395,6 +407,7 @@ CUdpSender::CUdpSender()
     : m_notifyWnd(0)
     , m_running(0)
     , m_sentCount(0)
+    , m_attemptCount(0)
     , m_serial(0)
 {
 }

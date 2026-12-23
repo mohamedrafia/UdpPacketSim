@@ -45,6 +45,14 @@ struct SPacketSentInfo
     std::vector<BYTE> bytes;
     std::string error; /**< empty on success path for WM_APP_PACKET_SENT */
     std::string payloadLabel; /**< Valid / BadCRC / ... */
+    bool transmitted; /**< false when an invalid payload was built but not sent */
+
+    SPacketSentInfo()
+        : sentCount(0)
+        , serial(0)
+        , transmitted(true)
+    {
+    }
 };
 
 /**
@@ -103,6 +111,7 @@ private:
     HWND m_notifyWnd;
     volatile long m_running;
     unsigned long m_sentCount;
+    unsigned long m_attemptCount;
     unsigned long m_serial;
     static long s_wsaUsers;
 
@@ -113,7 +122,8 @@ private:
     static unsigned __stdcall ThreadProc(void* arg);
     void ThreadMain();
     int SendBuffer(const std::vector<BYTE>& buf, std::string& errMsg);
-    void PostSent(const std::vector<BYTE>& buf, unsigned long serial, const std::string& payloadLabel);
+    void PostSent(const std::vector<BYTE>& buf, unsigned long serial,
+                  const std::string& payloadLabel, bool transmitted);
     void PostError(const std::string& err);
     int PreparePacket(CPacketBuilder& builder, const SPacketConfig& cfg,
                       unsigned long serial, std::vector<BYTE>& packet,
